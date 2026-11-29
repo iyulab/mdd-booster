@@ -32,11 +32,14 @@ public sealed class ViewPlanner
 
         var lookups = model.Fields.Where(f => f.Kind == FieldKind.Lookup).ToList();
         var rollups = model.Fields.Where(f => f.Kind == FieldKind.Rollup).ToList();
-        var computeds = model.Fields.Where(f => f.Kind == FieldKind.Computed).ToList();
+        // A stored computed field is a column of the table (StoredComputedColumns) and reaches the view as one — only the
+        // others are computed by the view. The model still has its FullView: its read type reads every field there.
+        var allComputeds = model.Fields.Where(f => f.Kind == FieldKind.Computed).ToList();
+        var computeds = allComputeds.Where(f => !FieldAttributes.IsPersistedComputed(f)).ToList();
 
         var needsUd = SoftDelete.IsEnabled(model);
 
-        var needsFull = lookups.Count > 0 || rollups.Count > 0 || computeds.Count > 0;
+        var needsFull = lookups.Count > 0 || rollups.Count > 0 || allComputeds.Count > 0;
 
         return new ViewPlan(
             Model: model,

@@ -72,7 +72,7 @@ public class ModelTargetAxisCoverageTests
             ["computed"] = (Disposition.Carried, "[Computed]"),
             ["lookup"] = (Disposition.Carried, "[Lookup]"),
             ["rollup"] = (Disposition.Carried, "[Rollup]"),
-            ["persisted"] = (Disposition.NotApplicable, "where a derived value is kept — no target stores one yet: computed on read, as without it, and the build says so (MDD052); the read type reads the same view column either way"),
+            ["persisted"] = (Disposition.NotApplicable, "where a derived value is kept — a stored column for a computed field (the SQL target), computed on read for a lookup or a rollup (MDD052); the read type reads the same view column either way"),
             ["indexed"] = (Disposition.NotApplicable, "not M3L — refused (MDD057) in favour of @persisted; nothing is emitted for it"),
             ["group"] = (Disposition.Carried, "[Display(GroupName)]"),
             ["implements"] = (Disposition.Carried, "additional interfaces on the generated classes"),

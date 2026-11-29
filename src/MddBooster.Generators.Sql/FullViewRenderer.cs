@@ -145,7 +145,8 @@ public static class FullViewRenderer
         {
             // Flat SELECT path: all projected columns in one level.
             var allProjected = lookupColumns.Concat(rollupColumns).ToList();
-            sb.Append("SELECT ").Append(baseProjection).AppendLine(",");
+            // A model whose only derived field is a stored computed one projects its table's columns and nothing else.
+            sb.Append("SELECT ").Append(baseProjection).AppendLine(allProjected.Count > 0 ? "," : string.Empty);
             for (var i = 0; i < allProjected.Count; i++)
             {
                 var (expr, alias) = allProjected[i];

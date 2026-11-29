@@ -25,7 +25,7 @@ public static class PostgresUdViewRenderer
         ArgumentException.ThrowIfNullOrWhiteSpace(tableName);
         ArgumentException.ThrowIfNullOrWhiteSpace(viewName);
 
-        var projection = string.Join(", ", BaseColumns.StoredFields(model, excludeFieldInternal: true)
+        var projection = string.Join(", ", BaseColumns.TableFields(model, excludeFieldInternal: true)
             .Select(f => PostgresFullViewRenderer.ProjectBaseColumn(f, "b", sourceIsTable: true)));
 
         var sb = new StringBuilder();

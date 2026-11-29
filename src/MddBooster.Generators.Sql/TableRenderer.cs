@@ -30,15 +30,19 @@ public static class TableRenderer
         // appear as physical columns here. BaseColumns is the shared authority so
         // the views project exactly the columns this table emits.
         var storedFields = BaseColumns.StoredFields(model).ToList();
+        // A stored computed field is a column too — the database computes it (StoredComputedColumns).
+        var tableFields = BaseColumns.TableFields(model).ToList();
         // FK 는 대상 모델의 실제 PK 와 이 렌더의 스키마를 가리킨다(TargetKey). 참조가 없는 모델은
         // 대상 목록 없이도 렌더된다.
         Func<string, ResolvedModel?> findModel = name =>
             allModels?.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.Ordinal));
-        var columnLines = storedFields
-            .Select(f => ColumnRenderer.Render(
-                f, enumLookup,
-                onDelete: OnDeleteRule.For(model, f),
-                referencedKey: ReferencedKey(f, model, schema, findModel)))
+        var columnLines = tableFields
+            .Select(f => FieldAttributes.IsPersistedComputed(f)
+                ? StoredComputedColumns.SqlServer(f)
+                : ColumnRenderer.Render(
+                    f, enumLookup,
+                    onDelete: OnDeleteRule.For(model, f),
+                    referencedKey: ReferencedKey(f, model, schema, findModel)))
             .ToList();
 
         // Unique 제약 분기: nullable은 filtered unique index(CREATE INDEX ... WHERE IS NOT NULL)로
@@ -47,7 +51,7 @@ public static class TableRenderer
         // nullable unique 필드는 filtered index가 유일하게 정확한 모델링.
         var inlineConstraints = new List<string>();
         var postTableStatements = new List<string>();
-        foreach (var field in storedFields)
+        foreach (var field in tableFields)
         {
             if (!HasAttribute(field, "unique")) continue;
             if (HasAttribute(field, "pk")) continue; // PK는 이미 유일
@@ -69,7 +73,8 @@ public static class TableRenderer
         }
 
         // field-level @index (스펙 §10.8.1 — DB 인덱스). PK/unique는 이미 인덱스를 가지므로 제외.
-        foreach (var field in storedFields)
+        // 저장 computed 칸도 테이블 열이라 색인할 수 있다(M3L §4.4 `@persisted @index`).
+        foreach (var field in tableFields)
         {
             if (!HasAttribute(field, "index")) continue;
             if (HasAttribute(field, "pk") || HasAttribute(field, "unique")) continue;

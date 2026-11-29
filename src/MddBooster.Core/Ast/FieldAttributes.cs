@@ -23,6 +23,14 @@ public static class FieldAttributes
         return field.Attributes.Any(a => Matches(a.Name, name));
     }
 
+    /// <summary>
+    /// A computed field the model asks to be stored (<c>@computed(…) @persisted</c>, M3L §4.4): a column of the table,
+    /// which the database computes and keeps per row — not a column of the view only. A lookup or a rollup with
+    /// <c>@persisted</c> is not one; nothing stores those (<c>MDD052</c>).
+    /// </summary>
+    public static bool IsPersistedComputed(FieldNode field)
+        => field.Kind == FieldKind.Computed && Has(field, "persisted");
+
     public static FieldAttribute? Find(FieldNode field, string name)
     {
         ArgumentNullException.ThrowIfNull(field);

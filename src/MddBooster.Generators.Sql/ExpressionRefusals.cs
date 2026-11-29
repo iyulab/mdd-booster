@@ -45,13 +45,36 @@ internal static class ExpressionRefusals
                                $"where_raw(…, platform: \"{platform}\") 로 옮겨라.");
         }
 
+        // MDD058: a stored computed column is computed by the database from the row alone, once per write — it reads the
+        // row's stored fields only (neither database lets a generated column read another, and a lookup or a rollup is not
+        // in the row), and only what this dialect keeps without the row changing (PortableExpression's stored refusals).
+        void CheckStored(ResolvedModel model, FieldNode field, string expression)
+        {
+            var scope = ExpressionScopes.ModelComputed(model, field);
+            var result = PortableExpression.Translate(expression, dialect, c => c,
+                fieldType: name => scope(name).Field?.Type,
+                outOfScope: name => scope(name) is { Field: { } f } && f.Kind != FieldKind.Stored
+                    ? $"'{name}' (a stored column reads the row's stored fields only — '{name}' is a {f.Kind.ToString().ToLowerInvariant()} field)"
+                    : scope(name).Error,
+                stored: true);
+            if (result.Sql is null)
+                violations.Add($"MDD058: '{model.Name}.{field.Name}' @computed @persisted — \"{expression}\" 은(는) {product} 의 저장 열이 될 수 없다" +
+                               $"({string.Join(", ", result.Unsupported)}). 식을 바꾸거나, 읽을 때 계산해도 되면 @persisted 를 지워라.");
+        }
+
         foreach (var model in context.GeneratedModels)
         {
             foreach (var field in model.Fields.Where(f => !EntitySurface.IsFieldInternal(f)))
             {
                 if (field.Computed is { } computed)
-                    Check(ExpressionSelection.Select(computed, dialect), declared: true,
+                {
+                    var before = violations.Count;
+                    var selected = ExpressionSelection.Select(computed, dialect);
+                    Check(selected, declared: true,
                         $"'{model.Name}.{field.Name}' @computed", computed.Raw, ExpressionScopes.ModelComputed(model, field));
+                    if (violations.Count == before && FieldAttributes.IsPersistedComputed(field) && selected is { IsRaw: false })
+                        CheckStored(model, field, selected.Text);
+                }
                 if (field.Rollup is { } rollup)
                     Check(ExpressionSelection.Select(rollup.Where, rollup.WhereRaw, dialect),
                         declared: rollup.WhereRaw.Count > 0, $"'{model.Name}.{field.Name}' @rollup where", rollup.WhereRaw,

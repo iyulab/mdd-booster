@@ -44,9 +44,23 @@ internal static class BaseColumns
             .ToList();
     }
 
-    /// <summary>PascalCase column names in declaration order.</summary>
+    /// <summary>
+    /// Every column of the base table in declaration order: the stored fields and the stored computed ones
+    /// (<see cref="FieldAttributes.IsPersistedComputed"/>), which the database writes itself. This is what a view reads
+    /// from the table; <see cref="StoredFields"/> stays what a row is written with, keyed and constrained by.
+    /// </summary>
+    public static IReadOnlyList<FieldNode> TableFields(ResolvedModel model, bool excludeFieldInternal = false)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return model.Fields
+            .Where(f => f.Kind == FieldKind.Stored || FieldAttributes.IsPersistedComputed(f))
+            .Where(f => !excludeFieldInternal || !EntitySurface.IsFieldInternal(f))
+            .ToList();
+    }
+
+    /// <summary>PascalCase names of the table's columns (<see cref="TableFields"/>) in declaration order.</summary>
     public static IReadOnlyList<string> Names(ResolvedModel model, bool excludeFieldInternal = false) =>
-        StoredFields(model, excludeFieldInternal).Select(f => NameCasing.ToPascalCase(f.Name)).ToList();
+        TableFields(model, excludeFieldInternal).Select(f => NameCasing.ToPascalCase(f.Name)).ToList();
 
     /// <summary>
     /// Explicit projection replacing <c>alias.*</c>:

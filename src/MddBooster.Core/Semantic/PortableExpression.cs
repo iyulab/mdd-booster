@@ -67,8 +67,14 @@ public static class PortableExpression
     /// The expression is a condition (a filter), not a value. SQL Server takes no bit there, so a boolean field standing
     /// alone as a condition is compared with 1.
     /// </param>
+    /// <param name="stored">
+    /// The expression defines a stored column (<c>@computed … @persisted</c>), which the database keeps per row: what it
+    /// cannot keep — a value that changes without the row changing, or an operation the database does not call immutable
+    /// in this dialect — is reported like anything untranslatable. Measured against SQL Server 2022 and PostgreSQL 16.
+    /// </param>
     public static Result Translate(string expression, SqlDialect dialect, Func<string, string> column, bool booleanResult = false,
-        Func<string, string?>? fieldType = null, bool condition = false, Func<string, string?>? outOfScope = null)
+        Func<string, string?>? fieldType = null, bool condition = false, Func<string, string?>? outOfScope = null,
+        bool stored = false)
     {
         ArgumentNullException.ThrowIfNull(expression);
         ArgumentNullException.ThrowIfNull(column);
@@ -84,7 +90,10 @@ public static class PortableExpression
         var nodes = ParseSequence(tokens, ref position, Note);
         if (position < tokens.Count) Note($"unbalanced '{tokens[position].Value}'");
 
-        var context = new RenderContext(dialect, column, Note, fieldType ?? (_ => null), outOfScope ?? (_ => null));
+        var context = new RenderContext(dialect, column, Note, fieldType ?? (_ => null), outOfScope ?? (_ => null), stored);
+        if (stored && context.SqlServer && ComparesTemporalWithText(nodes, context))
+            Note("a date or time compared with a text literal in a SQL Server stored column (the text is read as a date by the " +
+                 "session's date format)");
         // A boolean field's predicate is selected through a CASE, whose WHEN is a condition.
         var sql = Render(nodes, context, condition || (booleanResult && IsPredicate(nodes)));
         if (unsupported.Count > 0) return new Result(null, unsupported);
@@ -122,9 +131,108 @@ public static class PortableExpression
     }
 
     private sealed record RenderContext(SqlDialect Dialect, Func<string, string> Column, Action<string> Note, Func<string, string?> FieldType,
-        Func<string, string?> OutOfScope)
+        Func<string, string?> OutOfScope, bool Stored = false)
     {
         public bool SqlServer => Dialect == SqlDialect.SqlServer;
+    }
+
+    /// <summary>The M3L types whose values are a date or a time.</summary>
+    private static readonly HashSet<string> TemporalTypes = new(StringComparer.Ordinal)
+    {
+        "date", "time", "timestamp", "datetime",
+    };
+
+    /// <summary>The M3L types PostgreSQL holds as <c>timestamptz</c>, whose date arithmetic reads the session's time zone.</summary>
+    private static readonly HashSet<string> ZonedTypes = new(StringComparer.Ordinal)
+    {
+        "timestamp", "datetime",
+    };
+
+    /// <summary>
+    /// The M3L type an argument is known to have — a field the caller types, or what a function returns — or <c>null</c>.
+    /// </summary>
+    private static string? TypeOf(List<Node> argument, RenderContext cx) => argument switch
+    {
+        [Leaf { Token: { Kind: Kind.Name } t }] => cx.FieldType(t.Value),
+        [Call call] => call.Name.ToLowerInvariant() switch
+        {
+            "today" => "date",
+            "now" => "timestamp",
+            "date_add" or "coalesce" when call.Args.Count > 0 => TypeOf(call.Args[0], cx),
+            _ => null,
+        },
+        [Group { Items: [var only] }] => TypeOf(only, cx),
+        _ => null,
+    };
+
+    /// <summary>
+    /// Whether a comparison anywhere in <paramref name="nodes"/> sets a date or time against a text literal — <c>d &gt; '2024-01-01'</c>,
+    /// <c>d BETWEEN '…' AND '…'</c>, <c>d IN ('…')</c>. SQL Server reads such text as a date by the session's date format, so
+    /// it refuses the expression as a stored column (Msg 4936, measured on SQL Server 2022 for <c>date</c> and
+    /// <c>datetimeoffset</c>); PostgreSQL reads the literal once, when the column is defined.
+    /// </summary>
+    private static bool ComparesTemporalWithText(List<Node> nodes, RenderContext cx)
+    {
+        bool Temporal(Node node) => TypeOf([node], cx) is { } t && TemporalTypes.Contains(t);
+        static bool Text(Node node) => node is Leaf { Token.Kind: Kind.Text };
+        static bool Word(Node node, string word) =>
+            node is Leaf { Token: { Kind: Kind.Name } t } && t.Value.Equals(word, StringComparison.OrdinalIgnoreCase);
+
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            var node = nodes[i];
+            if (node is Leaf { Token: { Kind: Kind.Operator, Value: "=" or "<>" or "<" or ">" or "<=" or ">=" } }
+                && i > 0 && i + 1 < nodes.Count
+                && (Temporal(nodes[i - 1]) && Text(nodes[i + 1]) || Text(nodes[i - 1]) && Temporal(nodes[i + 1])))
+                return true;
+            if (Word(node, "between") && i > 0 && Temporal(nodes[i - 1])
+                && (i + 1 < nodes.Count && Text(nodes[i + 1]) || i + 3 < nodes.Count && Text(nodes[i + 3])))
+                return true;
+            if (Word(node, "in") && i > 0 && Temporal(nodes[i - 1]) && i + 1 < nodes.Count
+                && nodes[i + 1] is Group { Items: var items } && items.Any(item => item is [var only] && Text(only)))
+                return true;
+            var inner = node switch
+            {
+                Call call => call.Args,
+                Group group => group.Items,
+                _ => [],
+            };
+            if (inner.Any(part => ComparesTemporalWithText(part, cx))) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Whether an argument is known to be text: a text literal, a text field, or a function that returns text.</summary>
+    private static bool IsTextArgument(List<Node> argument, RenderContext cx) => argument switch
+    {
+        [Leaf { Token.Kind: Kind.Text }] => true,
+        [Leaf { Token: { Kind: Kind.Name } t }] => cx.FieldType(t.Value) is { } type && TextTypes.Contains(type),
+        [Call call] => call.Name.ToLowerInvariant() is "lower" or "upper" or "trim" or "replace" or "substring" or "concat",
+        [Group { Items: [var only] }] => IsTextArgument(only, cx),
+        _ => false,
+    };
+
+    /// <summary>
+    /// Why <paramref name="name"/> cannot define a stored column in this dialect, or <c>null</c> when it can — the
+    /// refusals SQL Server (Msg 4936) and PostgreSQL ("generation expression is not immutable") gave when measured.
+    /// </summary>
+    private static string? StoredRefusal(string name, Call call, RenderContext cx)
+    {
+        switch (name)
+        {
+            case "today" or "now" or "generate_uuid":
+                return $"{name}() in a stored column (its value changes while the row does not)";
+            case "concat" when !cx.SqlServer && !call.Args.All(a => IsTextArgument(a, cx)):
+                return "concat() of a value that is not text in a PostgreSQL stored column (PostgreSQL does not call concat() " +
+                       "immutable; only text parts are joined without it)";
+            case "length" when cx.SqlServer && call.Args.Count == 1 && TypeOf(call.Args[0], cx) is { } t && TemporalTypes.Contains(t):
+                return "length() of a date or time in a SQL Server stored column (its text depends on the session's settings)";
+            case "year" or "month" or "day" or "date_add" or "date_diff"
+                when !cx.SqlServer && call.Args.Any(a => TypeOf(a, cx) is { } t && ZonedTypes.Contains(t)):
+                return $"{name}() of a timestamp in a PostgreSQL stored column (it reads the session's time zone)";
+            default:
+                return null;
+        }
     }
 
     /// <summary>The M3L types that hold text — what <c>+</c> must not stand between (§10.7.2).</summary>
@@ -484,6 +592,7 @@ public static class PortableExpression
         var name = call.Name.ToLowerInvariant();
         // Named before its arguments, so what is unsupported reads in the order it is written.
         if (!Functions.Contains(name)) cx.Note($"function {call.Name}()");
+        else if (cx.Stored && StoredRefusal(name, call, cx) is { } refusal) cx.Note(refusal);
         if (call.Args.Any(a => a.Count == 0)) cx.Note($"empty argument in {name}()");
         var args = call.Args.Select(a => Render(a, cx)).ToList();
         string Same(string sqlServer) => $"{(cx.SqlServer ? sqlServer : name)}({string.Join(", ", args)})";
@@ -504,7 +613,13 @@ public static class PortableExpression
         {
             // §10.7.4 writes both as (a, b, …): SQL Server refuses a single argument where PostgreSQL takes it.
             case "coalesce": return AtLeast(2) ? Same("COALESCE") : string.Empty;
-            case "concat": return AtLeast(2) ? Same("CONCAT") : string.Empty;
+            case "concat":
+                if (!AtLeast(2)) return string.Empty;
+                // concat() reads a null as empty. PostgreSQL does not call it immutable, so a stored column joins its text
+                // parts with || and reads each null as empty itself — the same value (StoredRefusal admits text parts only).
+                return !cx.SqlServer && cx.Stored
+                    ? $"({string.Join(" || ", args.Select((a, i) => call.Args[i] is [Leaf { Token.Kind: Kind.Text }] ? a : $"coalesce({a}, '')"))})"
+                    : Same("CONCAT");
             case "nullif": return Arity(2) ? Same("NULLIF") : string.Empty;
             case "lower": return Arity(1) ? Same("LOWER") : string.Empty;
             case "upper": return Arity(1) ? Same("UPPER") : string.Empty;

@@ -97,5 +97,5 @@ public static class RenameSteps
     }
 
     private static bool IsStored(FieldNode field)
-        => field.Kind == FieldKind.Stored;
+        => field.Kind == FieldKind.Stored || FieldAttributes.IsPersistedComputed(field);
 }

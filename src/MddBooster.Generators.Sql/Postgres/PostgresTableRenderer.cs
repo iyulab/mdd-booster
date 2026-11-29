@@ -55,10 +55,12 @@ public static class PostgresTableRenderer
         }
 
         var storedFields = BaseColumns.StoredFields(model).ToList();
+        // 저장 computed 칸도 테이블 열이다 — 데이터베이스가 계산해 쓴다(StoredComputedColumns).
+        var tableFields = BaseColumns.TableFields(model).ToList();
         var violations = new List<string>();
 
         // 컬럼명 게이트 — 필드명은 이미 snake_case 관용이지만 패턴·길이·예약어는 통과해야 한다
-        foreach (var field in storedFields)
+        foreach (var field in tableFields)
         {
             var violation = PostgresIdentifiers.Check(field.Name);
             if (violation is not null)
@@ -116,7 +118,7 @@ public static class PostgresTableRenderer
         // field-level @unique — PG UNIQUE는 NULL을 distinct로 취급하므로
         // nullable이어도 filtered index 우회 없이 제약 하나로 정확하다.
         // `@unique(nulls: "not_distinct")`이면 SQL:2023 `UNIQUE NULLS NOT DISTINCT`(모델 수준 항목과 같은 규칙).
-        foreach (var field in storedFields)
+        foreach (var field in tableFields)
         {
             if (!Has(field, "unique") || Has(field, "pk")) continue;
             var unique = MddBooster.Core.Ast.FieldAttributes.UniqueNullsNotDistinct(field) ? "UNIQUE NULLS NOT DISTINCT" : "UNIQUE";
@@ -124,7 +126,7 @@ public static class PostgresTableRenderer
         }
 
         // field-level @index — PK/UNIQUE 는 제약이 인덱스를 소유하므로 중복 방출하지 않는다
-        foreach (var field in storedFields)
+        foreach (var field in tableFields)
         {
             if (!Has(field, "index") || Has(field, "pk") || Has(field, "unique")) continue;
             indexes.Add(new PostgresIndex(GeneratedObjectNames.For(true, GeneratedObjectNames.Kind.Index, tableName, field.Name), field.Name));
@@ -201,9 +203,12 @@ public static class PostgresTableRenderer
         sb.AppendLine("(");
 
         var bodyLines = new List<string>();
-        bodyLines.AddRange(storedFields
+        bodyLines.AddRange(tableFields
             .Where(f => !M3lPrimitives.IsRowVersion(f))   // the row version is xmin — no column
-            .Select(f => RenderColumn(f, enumLookup, postgresVersion)));
+            .Select(f => FieldAttributes.IsPersistedComputed(f)
+                ? StoredComputedColumns.Postgres(f, model,
+                    PostgresTypeMapper.MapFieldType(f.Type!, ExtractStringParams(f.Params), enumLookup))
+                : RenderColumn(f, enumLookup, postgresVersion)));
         bodyLines.AddRange(constraints.Select(c => $"CONSTRAINT {c.Name} {c.Body}"));
 
         for (var i = 0; i < bodyLines.Count; i++)

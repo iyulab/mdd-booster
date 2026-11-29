@@ -15,10 +15,13 @@ internal static class PostgresExpressions
     /// <see cref="ExpressionRefusals.Violations"/> came back empty, so an untranslatable portable expression here is a
     /// programming error, not a model one.
     /// </summary>
-    internal static string Render(SelectedExpression selected, Func<string, string> column)
+    /// <param name="fieldType">The M3L type of a field a reference names — what a stored column's text joins need.</param>
+    /// <param name="stored">The expression defines a stored column (<see cref="PortableExpression.Translate"/>).</param>
+    internal static string Render(SelectedExpression selected, Func<string, string> column,
+        Func<string, string?>? fieldType = null, bool stored = false)
     {
         if (selected.IsRaw) return selected.Text;
-        var result = PortableExpression.Translate(selected.Text, SqlDialect.PostgreSql, column);
+        var result = PortableExpression.Translate(selected.Text, SqlDialect.PostgreSql, column, fieldType: fieldType, stored: stored);
         return result.Sql ?? throw new InvalidOperationException(
             $"Untranslatable expression reached the PostgreSQL renderer: {selected.Text}");
     }
@@ -28,9 +31,10 @@ internal static class PostgresExpressions
     /// is cast to the type the field declares (<see cref="ComputedValues"/>). A platform expression is the author's, as
     /// written.
     /// </summary>
-    internal static string RenderValue(SelectedExpression selected, Func<string, string> column, FieldNode field)
+    internal static string RenderValue(SelectedExpression selected, Func<string, string> column, FieldNode field,
+        Func<string, string?>? fieldType = null, bool stored = false)
     {
-        var sql = Render(selected, column);
+        var sql = Render(selected, column, fieldType, stored);
         if (selected.IsRaw || !ComputedValues.IsCast(field)) return sql;
         var type = PostgresTypeMapper.Map(field.Type!, FieldAttributes.StringArgs(field.Params));
         // PostgreSQL's cast to an integer rounds; SQL Server's truncates toward zero — truncate first, so both agree.

@@ -18,8 +18,34 @@
 
 ## Unreleased
 
+### Added
+
+- **A `@computed(…) @persisted` field is a stored generated column of its table** (M3L §4.4) — `[Col] AS (…) PERSISTED`
+  on SQL Server, `col <type> GENERATED ALWAYS AS (…) STORED` on PostgreSQL. The database computes it from the row on every
+  write; the views read it as a column, and a lookup of it reads the table. `@index` on such a field indexes the column.
+  - The column is `NOT NULL` when the field is declared without `?`, as a stored field's is: a write whose expression gives
+    no value is refused by the database instead of keeping a value the model says cannot occur.
+  - An expression the database cannot keep stops the build (`MDD058`, an error) instead of failing the deployment: a
+    value that changes while the row does not (`today()`, `now()`, `generate_uuid()`), a field that is not a stored field
+    of the row (another computed, lookup or rollup field), and, per dialect, an operation the database does not call
+    deterministic — on SQL Server, `length` of a date or time and a date or time compared with a text literal
+    (`d > '2024-01-01'`, `BETWEEN`, `IN` — the text is read by the session's date format); `concat` of a value that is not text, and `year` /
+    `month` / `day` / `date_add` / `date_diff` of a `timestamp`, on PostgreSQL.
+  - A second deployment of an unchanged model changes nothing — through a desired-state tool and through an SSDT publish
+    (SqlPackage). One case is left over on the SSDT path: a text field declared with `?` whose expression is never null
+    (`concat(…)`, a `CASE` of literals) — SQL Server infers the column `NOT NULL`, the declaration says nullable, and the
+    publish re-creates the column. Declare such a field without `?`.
+  - Lookup and rollup fields with `@persisted` are still computed when their view is read (`MDD052`): neither database
+    keeps a copy of another row's value current by itself.
+
 ### Changed
 
+- 🔴 **A model that already has `@computed(…) @persisted` fields gets a column for each on its next deployment** (they
+  were computed on read until now). A field declared without `?` is a `NOT NULL` column: if an existing row's expression
+  gives no value (`lower(nick)` with `nick` empty), adding the column fails and the deployment is rolled back — on SQL
+  Server ("Cannot insert the value NULL into column …") and on PostgreSQL (23502), through a desired-state tool and through
+  an SSDT publish alike. Before upgrading, add `?` to any such field whose expression can be null. Adding the column also
+  computes it for every existing row.
 - 🔴 **`@indexed` is refused** (`MDD057`, an error). It is not an M3L attribute: the language's word for storing a derived
   field is `@persisted` (§10.8), and an index is `@index`. Replace `@indexed` with `@persisted` on a rollup — the output is
   what it was (the rollup is computed when its view is read, `MDD052`). The C# read type no longer writes
@@ -30,12 +56,11 @@
 
 ### Fixed
 
-- **`@persisted` on a computed, lookup or rollup field is reported** (`MDD052`, a warning, once per field). The attribute is
-  valid M3L and asks for the value to be stored; this generator stores none, and used to say nothing — the field was
-  computed on read with no sign that the declaration had no effect. The output is unchanged.
-- **A `@renamed_from` on a `@computed … @persisted` field is no column rename.** That field is a view column here, and the
-  rename step renamed a table column that does not exist (or, without `preScriptsPath`, warned `MDD051` that the old
-  column would be dropped). The view is defined again under the new name.
+- **`@persisted` on a lookup or rollup field is reported** (`MDD052`, a warning, once per field). The attribute is valid
+  M3L and asks for the value to be stored; this generator stores neither, and used to say nothing — the field was computed
+  on read with no sign that the declaration had no effect. The output is unchanged.
+- **A `@renamed_from` on a `@computed … @persisted` field renames the column**, like a stored field's — the column keeps
+  its index. A computed field that is not stored has no column and no rename step.
 
 ## 0.51.0
 

@@ -69,7 +69,7 @@ public static class PostgresFullViewRenderer
         var basePK = ModelPrimaryKey.Find(model)
             ?? throw new InvalidOperationException($"모델 '{model.Name}'에 PK가 없어 Rollup 상관 서브쿼리를 렌더할 수 없습니다.");
 
-        var baseProjection = string.Join(", ", BaseColumns.StoredFields(model, excludeFieldInternal: true)
+        var baseProjection = string.Join(", ", BaseColumns.TableFields(model, excludeFieldInternal: true)
             .Select(f => ProjectBaseColumn(f, baseAlias, sourceIsTable: !plan.NeedsUdView)));
 
         var lookups = plan.Lookups.Where(f => !EntitySurface.IsFieldInternal(f)).ToList();

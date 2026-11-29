@@ -101,9 +101,10 @@ public sealed class SemanticAnalyzer
     }
 
     /// <summary>
-    /// <c>MDD052</c> (warning): a derived field asks to be stored (<c>@persisted</c>, M3L §4.4 · §4.5 · §4.6), and this
-    /// generator does not store it: the value is computed when the view is read, as it is without the attribute. Nothing
-    /// else would say so — the attribute is valid M3L and the build otherwise succeeds.
+    /// <c>MDD052</c> (warning): a lookup or a rollup asks to be stored (<c>@persisted</c>, M3L §4.5 · §4.6), and this
+    /// generator does not store it: the value is computed when the view is read. The language leaves keeping such a copy
+    /// current to the implementation, and neither database keeps one current by itself — so nothing is stored rather
+    /// than a copy that goes stale, and the build says so, since nothing else would.
     /// <para>
     /// <c>MDD057</c> (error): <c>@indexed</c>, a word this generator once read for a stored rollup, is not M3L. The
     /// language's word is <c>@persisted</c> (an index is <c>@index</c>); keeping both would teach two names for one intent.
@@ -118,13 +119,12 @@ public sealed class SemanticAnalyzer
                 "색인이면 `@index` 로 적는다.",
                 field.Loc));
 
-        if (field.Kind is not (FieldKind.Computed or FieldKind.Lookup or FieldKind.Rollup)
-            || !Ast.FieldAttributes.Has(field, "persisted")) return;
-        var kind = field.Kind switch { FieldKind.Computed => "computed", FieldKind.Lookup => "lookup", _ => "rollup" };
+        if (field.Kind is not (FieldKind.Lookup or FieldKind.Rollup) || !Ast.FieldAttributes.Has(field, "persisted")) return;
+        var kind = field.Kind == FieldKind.Rollup ? "롤업" : "lookup";
         diagnostics.Add(new SemanticDiagnostic(
             "MDD052",
-            $"'{model.Name}.{field.Name}' 의 `@persisted` 는 생성하지 않는다 — 이 {kind} 칸은 테이블에 저장되지 않고 뷰를 읽을 때 계산된다" +
-            "(`@persisted` 가 없을 때와 같다).",
+            $"'{model.Name}.{field.Name}' 의 `@persisted` 는 저장하지 않는다 — 이 {kind}은 뷰를 읽을 때 계산된다. " +
+            "저장본을 최신으로 유지하는 일은 구현 층의 몫이고(M3L §4.5 · §4.6.7) 두 데이터베이스 어느 쪽도 그것을 스스로 유지하지 않는다.",
             field.Loc,
             SemanticSeverity.Warning));
     }
