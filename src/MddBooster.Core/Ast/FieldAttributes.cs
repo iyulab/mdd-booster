@@ -243,9 +243,11 @@ public static class FieldAttributes
         "reference", "fk", "on_delete", "on_update",
         "searchable", "visibility",
         "min", "max", "validate",
-        "computed", "computed_raw", "lookup", "rollup", "from",
+        "computed", "computed_raw", "lookup", "rollup", "from", "persisted",
+        // 명세 밖이지만 MDD057 이 `@persisted` 로 고치라고 거절하는 옛 낱말 — 오타 경고(MDD018)가 겹쳐 말하지 않게 둔다
+        "indexed",
         // mdd-booster 확장 어휘 (생성기가 소비)
-        "indexed", "display_labels", "slot", "group", "help", "label",
+        "display_labels", "slot", "group", "help", "label",
         "implements", "inherits", "internal", "system", "binding",
     };
 }

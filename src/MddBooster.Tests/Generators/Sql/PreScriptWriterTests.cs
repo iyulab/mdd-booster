@@ -166,8 +166,8 @@ public sealed class PreScriptWriterTests : IDisposable
     }
 
     /// <summary>
-    /// SQL Server refuses to rename what a schema-bound view depends on (Msg 15336) — and an <c>@indexed</c> rollup
-    /// makes this generator write one. The T-SQL rename drops the views bound to the table first, inside the rename's
+    /// SQL Server refuses to rename what a schema-bound view depends on (Msg 15336) — an earlier version of this generator
+    /// wrote one for a stored rollup, and a database may still hold one placed by hand. The T-SQL rename drops the views bound to the table first, inside the rename's
     /// guard; the declarative stage creates them again. PostgreSQL views follow a rename on their own.
     /// </summary>
     [Fact]

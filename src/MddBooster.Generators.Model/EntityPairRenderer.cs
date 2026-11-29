@@ -476,10 +476,7 @@ public static class EntityPairRenderer
             case FieldKind.Rollup:
                 var rollupExpr = GetRollupExpression(f);
                 sb.Append("    [Rollup(")
-                  .Append(SourceLiteral.CSharpString(rollupExpr));
-                if (HasAttribute(f, "indexed"))
-                    sb.Append(", Indexed = true");
-                sb.AppendLine(")]");
+                  .Append(SourceLiteral.CSharpString(rollupExpr)).AppendLine(")]");
                 break;
             case FieldKind.Computed:
                 // The metadata carries the expression this dialect's views use: the one declared for its platform,

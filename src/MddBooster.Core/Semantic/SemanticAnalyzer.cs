@@ -61,7 +61,7 @@ public sealed class SemanticAnalyzer
                 CheckRowVersionUse(model, field, diagnostics);
                 CheckSystemDeclaration(model, field, diagnostics);
                 CheckLegacyLabel(model, field, diagnostics);
-                CheckIndexedRollup(model, field, diagnostics);
+                CheckPersistedDerivation(model, field, diagnostics);
             }
         }
 
@@ -101,18 +101,30 @@ public sealed class SemanticAnalyzer
     }
 
     /// <summary>
-    /// <c>MDD052</c> (warning): a rollup asks to be stored ahead of reads (<c>@indexed</c> — an indexed view on SQL
-    /// Server, a materialized view on PostgreSQL), and this generator does not produce one: the rollup is computed when
-    /// the view is read. An indexed view cannot hold the correlated subquery a rollup is, so binding the read view to its
-    /// schema was never a step toward one — and nothing else would say the attribute does nothing.
+    /// <c>MDD052</c> (warning): a derived field asks to be stored (<c>@persisted</c>, M3L §4.4 · §4.5 · §4.6), and this
+    /// generator does not store it: the value is computed when the view is read, as it is without the attribute. Nothing
+    /// else would say so — the attribute is valid M3L and the build otherwise succeeds.
+    /// <para>
+    /// <c>MDD057</c> (error): <c>@indexed</c>, a word this generator once read for a stored rollup, is not M3L. The
+    /// language's word is <c>@persisted</c> (an index is <c>@index</c>); keeping both would teach two names for one intent.
+    /// </para>
     /// </summary>
-    private static void CheckIndexedRollup(ResolvedModel model, FieldNode field, List<SemanticDiagnostic> diagnostics)
+    private static void CheckPersistedDerivation(ResolvedModel model, FieldNode field, List<SemanticDiagnostic> diagnostics)
     {
-        if (field.Kind != FieldKind.Rollup || !Ast.FieldAttributes.Has(field, "indexed")) return;
+        if (Ast.FieldAttributes.Has(field, "indexed"))
+            diagnostics.Add(new SemanticDiagnostic(
+                "MDD057",
+                $"'{model.Name}.{field.Name}' 의 `@indexed` 는 M3L 속성이 아니다 — 파생 칸을 저장하려면 `@persisted`(M3L §10.8), " +
+                "색인이면 `@index` 로 적는다.",
+                field.Loc));
+
+        if (field.Kind is not (FieldKind.Computed or FieldKind.Lookup or FieldKind.Rollup)
+            || !Ast.FieldAttributes.Has(field, "persisted")) return;
+        var kind = field.Kind switch { FieldKind.Computed => "computed", FieldKind.Lookup => "lookup", _ => "rollup" };
         diagnostics.Add(new SemanticDiagnostic(
             "MDD052",
-            $"'{model.Name}.{field.Name}' 의 `@indexed` 는 생성하지 않는다 — 이 롤업은 뷰를 읽을 때 계산된다(SQL Server 색인 뷰 · " +
-            "PostgreSQL 구체화 뷰 없음). 색인 뷰는 롤업의 상관 하위 쿼리를 담을 수 없다.",
+            $"'{model.Name}.{field.Name}' 의 `@persisted` 는 생성하지 않는다 — 이 {kind} 칸은 테이블에 저장되지 않고 뷰를 읽을 때 계산된다" +
+            "(`@persisted` 가 없을 때와 같다).",
             field.Loc,
             SemanticSeverity.Warning));
     }

@@ -19,9 +19,8 @@ namespace MddBooster.Generators.Sql.Postgres;
 /// Ext 매핑이 같은 이름을 가리킨다.
 /// </para>
 /// <para>
-/// <b><c>@indexed</c> Rollup 은 보통 Rollup 으로 낸다</b> — 읽을 때 계산된다. 그 속성이 바라는 구체화
-/// (<c>MATERIALIZED VIEW</c>)는 갱신 시점 · 트리거 설계가 필요한 별개의 결정이라 이 렌더러가 고르지 않고,
-/// 빌드가 <c>MDD052</c> 로 알린다(T-SQL 방언과 같다). 종전에는 그 모델의 뷰를 통째로 건너뛰어 Ext 질의가 실패했다.
+/// <b><c>@persisted</c> 파생 칸도 보통 파생 칸으로 낸다</b> — 읽을 때 계산된다. 저장(생성 열 · <c>MATERIALIZED VIEW</c> ·
+/// 트리거)은 이 렌더러가 고르지 않고 빌드가 <c>MDD052</c> 로 알린다(T-SQL 방언과 같다).
 /// </para>
 /// </summary>
 public static class PostgresFullViewRenderer

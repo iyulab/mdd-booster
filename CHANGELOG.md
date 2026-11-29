@@ -16,6 +16,24 @@
 
 ---
 
+## Unreleased
+
+### Changed
+
+- 🔴 **`@indexed` is refused** (`MDD057`, an error). It is not an M3L attribute: the language's word for storing a derived
+  field is `@persisted` (§10.8), and an index is `@index`. Replace `@indexed` with `@persisted` on a rollup — the output is
+  what it was (the rollup is computed when its view is read, `MDD052`). The C# read type no longer writes
+  `[Rollup(…, Indexed = true)]`: nothing stored the rollup, so the flag said something untrue.
+
+### Fixed
+
+- **`@persisted` on a computed, lookup or rollup field is reported** (`MDD052`, a warning, once per field). The attribute is
+  valid M3L and asks for the value to be stored; this generator stores none, and used to say nothing — the field was
+  computed on read with no sign that the declaration had no effect. The output is unchanged.
+- **A `@renamed_from` on a `@computed … @persisted` field is no column rename.** That field is a view column here, and the
+  rename step renamed a table column that does not exist (or, without `preScriptsPath`, warned `MDD051` that the old
+  column would be dropped). The view is defined again under the new name.
+
 ## 0.51.0
 
 ### Added

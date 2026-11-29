@@ -153,9 +153,9 @@ public sealed class PreScriptWriter(SqlDialect dialect, string schema, Func<stri
     }
 
     /// <summary>
-    /// SQL Server refuses to rename a table or a column a schema-bound view depends on (Msg 15336) — and this generator
-    /// writes one for a model with an <c>@indexed</c> rollup. The views that bind to the table are dropped first, inside
-    /// the rename's guard: a view holds no data, and the declarative stage that follows creates it again from the
+    /// SQL Server refuses to rename a table or a column a schema-bound view depends on (Msg 15336) — an earlier version
+    /// of this generator wrote one for a stored rollup, and a database may still hold one placed by hand. The views that
+    /// bind to the table are dropped first, inside the rename's guard: a view holds no data, and the declarative stage that follows creates it again from the
     /// desired state (with the index it declares there). A view that a second schema-bound view binds to in turn is
     /// not unwound; its drop fails and the script stops with SQL Server's own message.
     /// </summary>

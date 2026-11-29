@@ -86,7 +86,7 @@ public class DerivedFieldsTests
         Assert.Contains("[Rollup(", pair.Read);
         Assert.Contains("public int ItemCount", pair.Read);
         Assert.Contains("public decimal TotalSum", pair.Read);
-        // @indexed → Indexed = true: IndexedRollupBuildTests (the fixture is clean, and @indexed now warns).
+        // @persisted on a rollup emits nothing extra (MDD052) and @indexed is refused (MDD057): PersistedDerivedFieldBuildTests.
 
         // Write class does not carry rollup fields
         Assert.DoesNotContain("ItemCount", pair.Write);

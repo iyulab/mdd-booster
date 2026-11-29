@@ -15,8 +15,10 @@ namespace MddBooster.Core.Generation;
 /// current name — by the time it runs, the table step before it has already moved the table.
 /// </para>
 /// <para>
-/// Only what is stored under a name is renamed: a stored field, or a persisted computed one. The language reports a
-/// declaration anywhere else (<c>M3L-E031</c>), so none reaches here; the filter is the generator's own guard.
+/// Only what is stored under a name is renamed: a stored field. The language reports a declaration on a derived field
+/// without storage (<c>M3L-E031</c>), so none reaches here. It accepts one on <c>@computed … @persisted</c>, which this
+/// generator does not store (<c>MDD052</c>) — that field is a view column, renamed when the view is defined again, and
+/// a column step for it would rename a column the table does not have.
 /// </para>
 /// </remarks>
 public static class RenameSteps
@@ -95,6 +97,5 @@ public static class RenameSteps
     }
 
     private static bool IsStored(FieldNode field)
-        => field.Kind == FieldKind.Stored
-           || (field.Kind == FieldKind.Computed && FieldAttributes.Has(field, "persisted"));
+        => field.Kind == FieldKind.Stored;
 }

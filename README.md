@@ -173,7 +173,7 @@ enum 컬럼은 문자열 컬럼이고 폭은 **가장 긴 값 이름의 길이**
 - **가드**: 각 문장은 «옛 이름이 있고 새 이름이 없을 때»만 실행된다 — 새 DB, 이미 옮겨진 DB 에서는 아무것도 하지 않는다.
   선언은 모델에 남아 있어도 된다.
 - **SQL Server 의 스키마 바인딩 뷰**: SQL Server 는 스키마 바인딩 뷰가 의존하는 테이블 · 열의 개명을 거절한다(Msg 15336) —
-  이 생성기는 그런 뷰를 쓰지 않지만(종전 판의 `@indexed` FullView 가 그랬다) 손으로 둔 색인 뷰나 옛 판이 배포한 뷰가 데이터베이스에
+  이 생성기는 그런 뷰를 쓰지 않지만(종전 판이 롤업을 «저장»하라는 FullView 에 그렇게 붙였다) 손으로 둔 색인 뷰나 옛 판이 배포한 뷰가 데이터베이스에
   남아 있을 수 있다. 그래서 T-SQL 개명 스크립트는 그 테이블에 바인딩된 뷰를
   먼저 내린다(개명이 실제로 일어날 때만). 뷰는 데이터가 없고, 뒤따르는 선언형 단계가 원하는 상태에서 다시 만든다(그 뷰의 인덱스도
   원하는 상태에 있으면 함께). 뷰에 다시 바인딩된 뷰까지는 풀지 않는다 — 그 경우 SQL Server 의 메시지로 멈춘다. PostgreSQL 의 뷰는
@@ -724,7 +724,7 @@ DDL과 EF 매핑이 서로 다른 네이밍을 전제하게 된다).
 - **뷰**: Lookup/Rollup 파생 필드가 있는 모델은 `{projectPath}/views_gen/{table}_full_view.sql`,
   soft-delete(`deleted_at`)가 있는 모델은 `{table}_ud_view.sql`을 함께 방출한다(T-SQL의
   `{Model}FullView`/`{Model}UdView`와 같은 파생 체인, 식별자만 비인용 snake_case). Computed 는
-  M3L 의 이식 가능한 식을 이 방언으로 번역해 낸다. `@indexed` Rollup 은 보통 Rollup 으로 — 읽을 때 계산된다(`MDD052`, 아래).
+  M3L 의 이식 가능한 식을 이 방언으로 번역해 낸다. `@persisted` 파생 칸도 보통 파생 칸으로 — 읽을 때 계산된다(`MDD052`, 아래).
 - 널 허용 `@unique`는 PG가 NULL을 distinct로 취급하므로 filtered index 없이 UNIQUE 제약 하나로
   정확하다 (T-SQL 경로는 filtered unique index가 필요하다).
 - `emitSqlProj`/`emitRefreshScript`는 SSDT 개념 — postgres와 함께 명시하면 오류.
@@ -811,7 +811,7 @@ MDD_DEBUG=1 mdd build ./mdd
 | `@lookup(fk.col)` → `_full` 뷰 LEFT JOIN + `[Lookup]` 속성 | ✅ — 다단 경로(`@lookup(order_id.customer_id.name)`, 언어 명세 §4.5.1)도 hop 마다 LEFT JOIN 을 잇는다. 마지막 hop 앞의 hop 은 대상의 **테이블**을 JOIN 하므로(다음 키만 읽는다) 다른 뷰에 의존하지 않는다 — 파생 칼럼을 거치는 1단 lookup 이 뷰 순환을 만드는 자리에서 같은 값을 저장 키로 따라 읽는 길이다. 경로의 어느 키든 널 허용이면 생성 속성도 널 허용이다(§4.5.4) |
 | `@rollup(Target.fk, aggregate)` → `_ext` 뷰 서브쿼리 + `[Rollup]` | ✅ |
 | `@computed("expr")` → `_ext` 뷰 표현식 컬럼 + `[Computed]` | ✅ |
-| `@indexed` + rollup (미리 저장하는 집계 — SQL Server 색인 뷰 · PostgreSQL 구체화 뷰) | ❌ — 생성하지 않는다. 롤업은 읽을 때 계산되고 빌드가 `MDD052` 로 알린다. SQL Server 의 색인 뷰는 FullView 의 모양(롤업의 상관 하위 쿼리 · lookup 의 외부 조인 · 다른 뷰 읽기)을 담을 수 없다 — 종전 판은 FullView 에 `WITH SCHEMABINDING` 만 붙였는데 거기엔 색인을 만들 수 없었고, 다른 FullView 를 읽는 모델에서는 배포가 Msg 4513 으로 실패했다 |
+| `@persisted` 파생 칸 (`@computed` · `@lookup` · `@rollup` 을 저장소에 둔다, 명세 §4.4 · §4.5 · §4.6) | ❌ — 생성하지 않는다. 세 종류 모두 `@persisted` 가 없을 때처럼 뷰를 읽을 때 계산되고 빌드가 칸마다 `MDD052` 로 알린다. 롤업에 쓰던 이 생성기의 옛 낱말 `@indexed` 는 명세에 없어 오류다(`MDD057` — `@persisted` 로 고친다). SQL Server 의 색인 뷰는 FullView 의 모양(롤업의 상관 하위 쿼리 · lookup 의 외부 조인 · 다른 뷰 읽기)을 담을 수 없다 — 종전 판은 FullView 에 `WITH SCHEMABINDING` 만 붙였는데 거기엔 색인을 만들 수 없었고, 다른 FullView 를 읽는 모델에서는 배포가 Msg 4513 으로 실패했다 |
 | `@unique(col1, col2)` 복합 | ✅ — 널 허용 컬럼이 섞이면 filtered unique index (`WHERE … IS NOT NULL`)로 방출한다. 그러지 않으면 두 번째 전체-NULL 행이 거부된다. `nulls: "not_distinct"`를 붙이면 그 필터를 만들지 않고 SQL:2023 `UNIQUE NULLS NOT DISTINCT` 의미(NULL도 그 자체로 유일성 경쟁에 참여)로 방출한다 — SQL Server는 필터 없는 inline `CONSTRAINT UNIQUE`(plain `UNIQUE`가 이미 이 의미), PostgreSQL 15+는 `UNIQUE NULLS NOT DISTINCT` 문법을 그대로 쓴다 |
 | 조건 색인 `where:` (`@unique(…, where: "…")` · `@index(…, where: "…")` · 하위 항목 `- where: "…"`, 명세 §3.3.5) | ✅ — SQL Server 는 filtered index(`CREATE [UNIQUE] NONCLUSTERED INDEX … WHERE …` — 조건 있는 `@unique` 는 인라인 제약이 아니다), PostgreSQL 은 partial index(`CREATE [UNIQUE] INDEX … WHERE …`, `nulls: "not_distinct"` 면 `NULLS NOT DISTINCT`), Model 타깃은 SQL 과 같은 글자의 `.HasFilter("…")`. 널 허용 복합 `@unique` 의 SQL Server `IS NOT NULL` 필터는 조건 앞에 `AND` 로 붙는다(EF 도 같은 글자 — 공급자의 자동 필터를 대신한다). 조건은 이 표의 저장 칸과 상수의 비교를 `AND` 로 이은 것이다(`=` `!=` `<` `<=` `>` `>=` · `IN (상수, …)` · `IS [NOT] NULL` · 불리언 칸 하나) — SQL Server 의 filtered index 가 받는 꼴이고 두 방언이 같은 색인을 낸다. 그 밖은 `MDD056` |
 | `### Indexes` 섹션 (`- @unique(...)` / `- @index(...)` · `- name: @index(...)` · `- name` + `fields:`/`unique:`) | ✅ — 항목의 이름(`- ux_scope: …`, `- customer_orders`)이 그 인덱스·제약의 데이터베이스 이름이다(SQL 두 방언 · EF `HasDatabaseName`, M3L 명세 §3.3.3). 괄호 안은 설명이다. 이름이 없는 지시자(`- @index(...)`)는 `name:` 을, 그것도 없으면 모델과 열에서 짓는다(`IX_{Model}_{Cols}` · `ix_{table}_{cols}`) |
@@ -1492,10 +1492,11 @@ consumer-repo/
 | MDD049(경고) | `@reference` 키의 navigation 에 이름이 없어 생성하지 않는다 — 키 이름이 `_id` 로 끝나지 않거나(제 이름이 키 속성의 이름이다), 자기참조 1:1 의 역방향이다. `$expand` 로 따라갈 수 없고 EF 는 부모 · 자식을 함께 저장할 때 순서를 추론하지 못한다. `### Relations` 에 이름을 준다(`- >이름` + `- from: 키` · 역방향은 `- <이름` + `- target: 모델.키`) |
 | MDD050 | `### Relations` 의 이름 있는 역방향 항목이 자기 키를 말하지 않는다(`- <posts` + `- target: Post` 만 — 생성기는 키를 추측하지 않는다). 또는 선언한 navigation 이름이 다른 필드의 속성 이름과 같다. 항목이 키와 어긋나는 경우(키가 아님 · 다른 대상 · 이 모델을 가리키지 않는 역방향 키)는 파서 오류 `M3L-E010` 으로 빌드가 선다 |
 | MDD051(경고) | 모델이 `@renamed_from` 으로 개명을 선언했는데 Sql 타깃에 `preScriptsPath` 가 없다 — 그 타깃은 개명을 실행하지 않고, 산출물을 반영하면 옛 이름은 제거 · 새 이름은 빈 채로 생성으로 읽힌다(«개명») |
-| MDD052(경고) | rollup 의 `@indexed`(미리 저장하는 집계)는 생성하지 않는다 — 그 롤업은 뷰를 읽을 때 계산된다(두 방언 같음) |
+| MDD052(경고) | 파생 칸(computed · lookup · rollup)의 `@persisted` 는 생성하지 않는다 — 그 칸은 테이블에 저장되지 않고 뷰를 읽을 때 계산된다(두 방언 같음) |
 | MDD053 | 한 빌드에 같은 짧은 이름의 선언이 둘(다른 네임스페이스 — M3L 은 허용한다) — 생성되는 형 · 테이블 · 셋 이름이 짧은 이름에서 나와 부딪히므로 생성 전에 선다. 오류는 둘의 한정 이름(`inventory.Product`, `sales.Product`)을 적는다. 네임스페이스마다 따로 내는 출력은 아직 없다. 그래서 한정 이름이나 import 별칭으로 쓴 이름(`@reference(core.Customer)` · `: c.Stamped` · `from: core.Customer` · 형 `core.Status` · 뷰 `join` 의 `on` 식 안의 `core.Customer.id`)은 파서가 해석한 선언의 짧은 이름으로 읽힌다 |
 | MDD054(경고) | 읽기 모델로 내지 않는 뷰의 열에 `@searchable` — 키 열(`- id: identifier @from(<관계>.id)`)이 없거나 뷰가 `@internal` 이면 읽기 타입이 없고, `$search` 는 읽기 타입의 속성에만 걸린다. 선언은 어디에도 닿지 않으므로 지우거나 읽기 모델로 낸다 |
 | MDD056 | 색인 조건(`where:`, 명세 §3.3.5)을 색인에 둘 수 없다 — 이 표의 저장 칸이 아닌 이름(관계 경로 · `$parent` · 파생 칸 · 없는 칸)을 읽거나, 이식 가능한 식(§10.7)이 아니거나, «저장 칸 비교 상수» 를 `AND` 로 이은 꼴이 아니거나(`OR` · `NOT` · `LIKE` · `BETWEEN` · 함수 · 칸 대 칸 · 산술), 전문(`fulltext: true`) 색인에 붙었다. 메시지가 걸린 곳을 말한다. 그대로 내면 배포에서 실패하거나 선언과 다른 색인이 된다 |
+| MDD057 | `@indexed` 는 M3L 속성이 아니다 — 파생 칸을 저장하려면 `@persisted`(명세 §10.8), 색인이면 `@index` 로 적는다 |
 | MDD055 | 모델의 기본키 열이 둘 이상이다(`@primary(1)` + `@primary(2)`) — 복합 기본키는 어느 타깃도 생성하지 않는다(런타임 엔티티 기반 클래스의 키는 하나다). 하나의 `identifier` 기본키로 모델링하고 열 짝의 유일성은 복합 `@unique(열, 열)` 로 지킨다. 세 타깃(Sql 두 방언 · Model)이 같은 지점에서 선다 |
 | MDD048 | 필드가 명세는 정의하지만 이 생성기가 생성하지 않는 모양이다 — 인라인 `enum`(필드 안에 값) · `map<K, V>` · 하위 필드를 갖는 `object`, 그리고 생성하지 않는 조합의 배열 `T[]`(의미 형 원소 `email[]` · `phone[]` · `url[]` · `binary`/`json`/`rowversion`/`byte`/`time`/`datetime` 원소 · 파생 필드 · 기본값 · `@reference`/`@pk`/`@unique`/`@index`/`@searchable`/`@min`/`@max` · `### Indexes` 항목). 메시지가 그 조합과 고칠 길을 말한다. 어느 타깃도 그 모양을 낼 수 없다. 별도 모델 + `@reference` · 최상위 `::enum` · 직렬화한 `text` 칸으로 나눈다 |
 | MDD024(경고) | `mdd.json` 에 이 생성기가 정의하지 않은 키가 있다(루트 또는 `targets[n]`) — 무시되며, 가까운 알려진 키가 있으면 제안한다. 분석이 아니라 설정 단계에서 나오고, 다른 경고처럼 `treatWarningsAsErrors`·`warningsAsErrors` 로 빌드를 세울 수 있다 — 편집기 밖(CI)에서 오타를 잡는 길. `_` 로 시작하는 설명 키와 `$schema` 는 보고하지 않는다. `sources` 가 비어 있으면 설정 오류(종료 코드 4) |
@@ -1503,7 +1504,7 @@ consumer-repo/
 | MDD026 | `@lookup` 이 다른 모델의 `rowversion` 을 읽음 — 행 버전은 그 행의 것이고, PostgreSQL 에서는 조인으로 읽을 열도 없다 |
 | MDD027(경고) | 참조 키의 읽기 타입 navigation 이름이 그 읽기 타입의 기존 멤버(lookup 필드·1:1 navigation)와 같다 — 선언된 멤버가 이름을 갖고 navigation 은 생성하지 않는다(그 키로는 `$expand` 불가) |
 | MDD028(경고) | standalone `::view` 의 `### Source` 가 SQL 코드 블록이다 — 모델 이름을 방언 이름으로 바꾸려면 SQL 을 해석해야 해서 그 뷰는 생성하지 않는다. from/join/where 항목으로 쓰면 생성된다 |
-| ~~MDD029~~ | 은퇴 — PostgreSQL 방언이 모든 모델 뷰를 생성하므로 그 위의 standalone `::view` 도 건너뛰지 않는다(종전 사유는 `@indexed` rollup 하나였다) |
+| ~~MDD029~~ | 은퇴 — PostgreSQL 방언이 모든 모델 뷰를 생성하므로 그 위의 standalone `::view` 도 건너뛰지 않는다(종전 사유는 롤업을 «저장»하라던 옛 낱말 하나였다) |
 | MDD030 | standalone `::view` 가 해석되지 않는다 — 정의되지 않은 관계(from/join), 뷰의 from/join 이 아닌 관계나 없는 열을 가리키는 `@from`·join 조건·`group_by`, `Model.field = Model.field` 항을 `AND` 로 이은 것이 아닌 join 조건, 조인 대상을 쓰지 않는 조건, 값의 원천(`@from`·`@rollup`·`@computed`)이 없는 열, 서로를 읽는 뷰 |
 | MDD031(경고) | standalone `::view` 를 생성하지 않는 모양 — `@materialized`, `@lookup` 열(뷰는 소스에서 투영한다 — `@from`), 출력 열을 가리키는 `group_by`, 뷰 소스 위의 `@rollup`, 생성하지 않는 뷰를 읽는 뷰 |
 | MDD032(경고) | 뷰를 2단보다 깊게 겹쳐 읽는다 — 명세가 2단까지를 권장한다(생성은 한다) |

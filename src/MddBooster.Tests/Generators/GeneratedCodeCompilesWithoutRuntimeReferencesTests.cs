@@ -52,12 +52,7 @@ public class GeneratedCodeCompilesWithoutRuntimeReferencesTests
 
         [System.AttributeUsage(System.AttributeTargets.Property, AllowMultiple = true)]
         public sealed class RollupAttribute : System.Attribute
-        {
-            public RollupAttribute(params string[] a) { _ = a; }
-            // 렌더러가 내는 유일한 named 인자(`[Rollup("...", Indexed = true)]`).
-            // 별도 속성이 아니라 이 속성의 프로퍼티다 — 스텁을 세울 때 실제 방출을 읽고 확인했다.
-            public bool Indexed { get; set; }
-        }
+        { public RollupAttribute(params string[] a) { _ = a; } }
 
         [System.AttributeUsage(System.AttributeTargets.Property, AllowMultiple = true)]
         public sealed class ComputedAttribute : System.Attribute
