@@ -101,7 +101,8 @@ GO
 `_` 키는 루트와 각 타깃 어디에 두어도 무시되고 경고(`MDD024`)도 나지 않으며, 스키마도 같은 규칙으로 받는다.
 로더는 `//`·`/* */` 주석도 읽어 넘기지만 에디터는 `.json` 파일의 주석을 오류로 표시하므로, 이식성 있는 형태는 `_` 키다.
 
-Sql 타깃 선택 노브(모두 생략 가능): `emitSqlProj`(기본 true — SSDT `.sqlproj` 패치),
+Sql 타깃 선택 노브(모두 생략 가능): `emitSqlProj`(기본 true — SSDT `.sqlproj` 패치. SDK 스타일 프로젝트(`Microsoft.Build.Sql`)는
+기본 `**/*.sql` 이 생성 파일을 실으므로 `Build` 항목을 쓰지 않는다 — `EnableDefaultSqlItems` 를 `false` 로 둔 프로젝트에만 쓴다),
 `emitRefreshScript`(기본 true — post-deployment `sp_refreshview` 스크립트),
 `emitEnumCheckConstraints`(기본 false — enum 컬럼 table-level `CK_{Table}_{Column}` CHECK.
 SSDT dacpac은 CHECK diff가 불안정하므로 선언형 스키마 관리 도구 소비자용 opt-in),

@@ -61,6 +61,11 @@
   on read with no sign that the declaration had no effect. The output is unchanged.
 - **A `@renamed_from` on a `@computed … @persisted` field renames the column**, like a stored field's — the column keeps
   its index. A computed field that is not stored has no column and no rename step.
+- **An SDK-style SQL project (`Microsoft.Build.Sql`) builds after the Sql target registers its files.** Such a project
+  already builds every `**/*.sql` in its folder; the target registered the generated tables and views again as `Build`
+  items, and the build failed with `NETSDK1022` (duplicate `Build` items). It now leaves them to the SDK's glob and removes
+  the entries an earlier run wrote. A project that sets `EnableDefaultSqlItems` to `false`, and the older project format,
+  still get the explicit entries. The refresh-views script is registered as `None` in both, which keeps it out of the build.
 
 ## 0.51.0
 

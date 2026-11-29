@@ -4,6 +4,13 @@ namespace MddBooster.Generators.Sql;
 
 public static class SqlProjPatcher
 {
+    /// <summary>
+    /// Registers the generated files of one folder in a SQL project, replacing whatever an earlier run registered there.
+    /// An SDK-style project (<c>Microsoft.Build.Sql</c>) already builds every <c>**/*.sql</c> in its folder, so it gets no
+    /// <c>Build</c> items — a second registration of the same file fails the build (NETSDK1022) — unless it turned that
+    /// glob off with <c>EnableDefaultSqlItems</c>. Other item types (<c>None</c>) are written in every format; the SDK takes
+    /// them out of the glob itself.
+    /// </summary>
     public static void Patch(string sqlProjPath, string generatedFolderRelative, IEnumerable<string> generatedFileNames, string itemType = "Build")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sqlProjPath);
@@ -44,14 +51,30 @@ public static class SqlProjPatcher
             node.Remove();
         }
 
+        // An SDK-style project whose default glob already builds these files: registering them again is the error.
+        if (itemType == "Build" && BuildsSqlFilesByDefault(root, ns))
+            targetEntries.Clear();
+        if (targetEntries.Count == 0)
+        {
+            doc.Save(sqlProjPath, SaveOptions.None);
+            return;
+        }
+
         // 2. 삽입할 ItemGroup 확보 (없으면 신규 생성)
+        string? newGroupChildIndent = null;
         if (itemGroupToUse is null)
         {
             itemGroupToUse = root.Elements(ns + "ItemGroup").FirstOrDefault();
             if (itemGroupToUse is null)
             {
-                itemGroupToUse = new XElement(ns + "ItemGroup");
-                root.Add(itemGroupToUse);
+                // A new group on its own line, closing on its own line, before the project's closing tag.
+                var rootIndent = DetectChildIndent(root) ?? "  ";
+                newGroupChildIndent = rootIndent + rootIndent;
+                itemGroupToUse = new XElement(ns + "ItemGroup", new XText(Environment.NewLine + rootIndent));
+                if (root.LastNode is XText rootTail && string.IsNullOrWhiteSpace(rootTail.Value))
+                    rootTail.AddBeforeSelf(new XText(Environment.NewLine + rootIndent), itemGroupToUse);
+                else
+                    root.Add(new XText(Environment.NewLine + rootIndent), itemGroupToUse, new XText(Environment.NewLine));
             }
         }
 
@@ -61,7 +84,7 @@ public static class SqlProjPatcher
         //    diff/리뷰할 수 있도록 각 요소 앞에 명시적으로 개행+들여쓰기
         //    텍스트 노드를 삽입한다. 들여쓰기는 ItemGroup의 기존 자식/꼬리
         //    공백에서 추정하며, 없으면 4-space 기본값.
-        var indent = DetectChildIndent(itemGroupToUse) ?? "    ";
+        var indent = newGroupChildIndent ?? DetectChildIndent(itemGroupToUse) ?? "    ";
         var newline = Environment.NewLine;
 
         // ItemGroup 마지막 자식이 요소라면(공백 없음) 닫는 태그 직전 꼬리
@@ -86,6 +109,24 @@ public static class SqlProjPatcher
         }
 
         doc.Save(sqlProjPath, SaveOptions.None);
+    }
+
+    private const string SqlSdk = "Microsoft.Build.Sql";
+
+    private static bool BuildsSqlFilesByDefault(XElement root, XNamespace ns)
+    {
+        static bool NamesSqlSdk(string? sdk) =>
+            sdk is not null && sdk.Split(';').Any(s => s.Trim().Split('/')[0].Equals(SqlSdk, StringComparison.OrdinalIgnoreCase));
+
+        var sdkStyle = NamesSqlSdk((string?)root.Attribute("Sdk"))
+            || root.Elements(ns + "Sdk").Any(e => NamesSqlSdk((string?)e.Attribute("Name")))
+            || root.Elements(ns + "Import").Any(e => NamesSqlSdk((string?)e.Attribute("Sdk")));
+        if (!sdkStyle)
+            return false;
+
+        // The SDK sets EnableDefaultSqlItems to true unless the project set it; a project that set it to false lists its files.
+        var setting = root.Descendants(ns + "EnableDefaultSqlItems").LastOrDefault();
+        return setting is null || !setting.Value.Trim().Equals("false", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string? DetectChildIndent(XElement itemGroup)
