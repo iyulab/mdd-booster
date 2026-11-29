@@ -22,9 +22,11 @@ public class ViewPipelineE2ETests
         var fixture = Path.Combine(AppContext.BaseDirectory, "fixtures", "order-with-derived.m3l.md");
         File.Copy(fixture, Path.Combine(mddDir, "tables.m3l.md"));
 
+        // The older project format lists its files — the one the Sql target registers into (an SDK-style project's glob
+        // already builds them; SqlProjPatcherSdkStyleTests).
         File.WriteAllText(Path.Combine(dbDir, "X.sqlproj"),
             """
-            <Project Sdk="Microsoft.Build.Sql/0.2.5-preview">
+            <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
               <PropertyGroup>
                 <Name>X</Name>
               </PropertyGroup>

@@ -75,8 +75,10 @@ public class SqlEmissionKnobsTests
     public void EmitRefreshScript_false_skips_script_and_leaves_no_dangling_sqlproj_reference()
     {
         var (mddDir, dbDir) = Scaffold("norefresh");
+        // The older project format lists its files — the one the Sql target registers into (an SDK-style project's glob
+        // already builds them; SqlProjPatcherSdkStyleTests).
         File.WriteAllText(Path.Combine(dbDir, "X.sqlproj"),
-            "<Project Sdk=\"Microsoft.Build.Sql/0.2.5-preview\"><PropertyGroup><Name>X</Name></PropertyGroup></Project>");
+            "<Project DefaultTargets=\"Build\" xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\"><PropertyGroup><Name>X</Name></PropertyGroup></Project>");
 
         // emitSqlProj stays true (patch runs); emitRefreshScript false — the Phase-3 pre-seed combo.
         File.WriteAllText(Path.Combine(mddDir, "mdd.json"), """
