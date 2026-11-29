@@ -92,9 +92,11 @@ public static class PortableExpression
         if (dialect == SqlDialect.SqlServer && booleanResult)
         {
             // SQL Server selects no predicate, and 1 and 0 alone are int — a boolean property is read from a bit.
+            // CONVERT, not CAST: SQL Server keeps a stored column's definition in its own spelling, and a schema compare that
+            // reads the text sees any other spelling as a change (the column is dropped and added on every deployment).
             sql = IsPredicate(nodes)
-                ? $"CASE WHEN {sql} THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END"
-                : $"CAST({sql} AS bit)";
+                ? $"CASE WHEN {sql} THEN CONVERT(bit, 1) ELSE CONVERT(bit, 0) END"
+                : $"CONVERT(bit, {sql})";
         }
         return new Result(sql, unsupported);
     }
@@ -515,7 +517,7 @@ public static class PortableExpression
                 if (!Arity(1)) return string.Empty;
                 // LEN leaves trailing spaces uncounted; the language means every character. '+' keeps a null null, where
                 // CONCAT would read it as empty and give 0.
-                return cx.SqlServer ? $"(LEN(CAST({args[0]} AS nvarchar(max)) + N'.') - 1)" : $"length({args[0]})";
+                return cx.SqlServer ? $"(LEN(CONVERT(nvarchar(max), {args[0]}) + N'.') - 1)" : $"length({args[0]})";
             case "substring":
                 if (!Arity(3)) return string.Empty;
                 return cx.SqlServer
@@ -526,14 +528,14 @@ public static class PortableExpression
                 var digits = args.Count == 2 ? args[1] : "0";
                 return cx.SqlServer ? $"ROUND({args[0]}, {digits})" : $"round(({args[0]})::numeric, {digits})";
             case "today":
-                return Arity(0) ? (cx.SqlServer ? "CAST(SYSDATETIME() AS date)" : "CURRENT_DATE") : string.Empty;
+                return Arity(0) ? (cx.SqlServer ? "CONVERT(date, SYSDATETIME())" : "CURRENT_DATE") : string.Empty;
             case "now":
                 return Arity(0) ? (cx.SqlServer ? "SYSDATETIMEOFFSET()" : "now()") : string.Empty;
             case "generate_uuid":
                 return Arity(0) ? (cx.SqlServer ? "NEWID()" : "gen_random_uuid()") : string.Empty;
             case "year" or "month" or "day":
                 if (!Arity(1)) return string.Empty;
-                return cx.SqlServer ? $"{name.ToUpperInvariant()}({args[0]})" : $"EXTRACT({name.ToUpperInvariant()} FROM {args[0]})::int";
+                return cx.SqlServer ? $"DATEPART({name.ToUpperInvariant()}, {args[0]})" : $"EXTRACT({name.ToUpperInvariant()} FROM {args[0]})::int";
             case "date_add":
             {
                 if (!Arity(3) || Unit(call.Args[2], name, cx) is not { } unit) return string.Empty;

@@ -25,9 +25,9 @@ public class ComputedValueTypeTests
     private static SelectedExpression Portable(string text) => new(text, IsRaw: false);
 
     [Theory]
-    [InlineData("integer", "floor(price)", "CAST(FLOOR([Price]) AS INT)", "CAST(trunc((floor(price))::numeric) AS integer)")]
-    [InlineData("date", "date_add(due, 30, 'day')", "CAST(DATEADD(DAY, 30, [Due]) AS DATE)", "CAST((due + (30) * INTERVAL '1 day') AS date)")]
-    [InlineData("long", "abs(delta)", "CAST(ABS([Delta]) AS BIGINT)", "CAST(trunc((abs(delta))::numeric) AS bigint)")]
+    [InlineData("integer", "floor(price)", "CONVERT(INT, FLOOR([Price]))", "CAST(trunc((floor(price))::numeric) AS integer)")]
+    [InlineData("date", "date_add(due, 30, 'day')", "CONVERT(DATE, DATEADD(DAY, 30, [Due]))", "CAST((due + (30) * INTERVAL '1 day') AS date)")]
+    [InlineData("long", "abs(delta)", "CONVERT(BIGINT, ABS([Delta]))", "CAST(trunc((abs(delta))::numeric) AS bigint)")]
     public void A_computed_value_is_cast_to_the_declared_type(string type, string expression, string sqlServer, string postgres)
     {
         Assert.Equal(sqlServer, SqlServerExpressions.RenderValue(Portable(expression), SqlServerExpressions.OwnColumn, Field(type)));
@@ -41,7 +41,7 @@ public class ComputedValueTypeTests
     [Fact]
     public void A_fractional_value_becomes_an_integer_by_truncation_on_both()
     {
-        Assert.Equal("CAST([Price] * 0.5 AS INT)",
+        Assert.Equal("CONVERT(INT, [Price] * 0.5)",
             SqlServerExpressions.RenderValue(Portable("price * 0.5"), SqlServerExpressions.OwnColumn, Field("integer")));
         Assert.Equal("CAST(trunc((price * 0.5)::numeric) AS integer)",
             PostgresExpressions.RenderValue(Portable("price * 0.5"), name => name, Field("integer")));
@@ -50,7 +50,7 @@ public class ComputedValueTypeTests
     [Fact]
     public void A_decimal_keeps_its_declared_precision()
     {
-        Assert.Equal("CAST(ROUND([Price], 1) AS DECIMAL(10,2))",
+        Assert.Equal("CONVERT(DECIMAL(10,2), ROUND([Price], 1))",
             SqlServerExpressions.RenderValue(Portable("round(price, 1)"), SqlServerExpressions.OwnColumn, Field("decimal", "10", "2")));
         Assert.Equal("CAST(round((price)::numeric, 1) AS numeric(10,2))",
             PostgresExpressions.RenderValue(Portable("round(price, 1)"), name => name, Field("decimal", "10", "2")));
@@ -71,7 +71,7 @@ public class ComputedValueTypeTests
     [Fact]
     public void A_boolean_value_is_a_bit_on_sql_server()
     {
-        Assert.Equal("CAST(CASE WHEN [Age] > 1 THEN 1 ELSE 0 END AS bit)",
+        Assert.Equal("CONVERT(bit, CASE WHEN [Age] > 1 THEN 1 ELSE 0 END)",
             SqlServerExpressions.RenderValue(Portable("CASE WHEN age > 1 THEN true ELSE false END"), SqlServerExpressions.OwnColumn, Field("boolean")));
         Assert.Equal("CASE WHEN age > 1 THEN TRUE ELSE FALSE END",
             PostgresExpressions.RenderValue(Portable("CASE WHEN age > 1 THEN true ELSE false END"), name => name, Field("boolean")));

@@ -54,7 +54,7 @@ internal static class SqlServerExpressions
         var sql = Render(selected, column, booleanResult: field.Type == "boolean");
         return selected.IsRaw || !ComputedValues.IsCast(field)
             ? sql
-            : $"CAST({sql} AS {SqlTypeMapper.Map(field.Type!, FieldAttributes.StringArgs(field.Params))})";
+            : $"CONVERT({SqlTypeMapper.Map(field.Type!, FieldAttributes.StringArgs(field.Params))}, {sql})";
     }
 
     /// <summary>

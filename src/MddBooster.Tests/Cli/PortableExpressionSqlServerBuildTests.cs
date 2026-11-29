@@ -68,7 +68,7 @@ public sealed class PortableExpressionSqlServerBuildTests
         // A boolean field standing alone as the filter: SQL Server takes no bit where a condition belongs.
         Assert.Contains("(([IsOpen] = 1))", view);
         Assert.NotNull(view);
-        Assert.Contains("CASE WHEN [Age] >= 18 THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END", view);
+        Assert.Contains("CASE WHEN [Age] >= 18 THEN CONVERT(bit, 1) ELSE CONVERT(bit, 0) END", view);
         Assert.Contains("DATEADD(DAY, -30, SYSDATETIMEOFFSET())", view);
         Assert.Contains("CONCAT(N'#', [Age])", view);
         Assert.Contains("([IsOpen] = 1)", view);

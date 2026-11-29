@@ -24,6 +24,9 @@
   field is `@persisted` (§10.8), and an index is `@index`. Replace `@indexed` with `@persisted` on a rollup — the output is
   what it was (the rollup is computed when its view is read, `MDD052`). The C# read type no longer writes
   `[Rollup(…, Indexed = true)]`: nothing stored the rollup, so the flag said something untrue.
+- **SQL Server output spells a type conversion `CONVERT(T, x)` and `year` / `month` / `day` as `DATEPART(…)`** (was
+  `CAST(x AS T)`, `YEAR(x)`). That is how SQL Server keeps a stored column's definition, and a compare that reads the
+  definition back sees any other spelling as a change. Same values; generated views change text once.
 
 ### Fixed
 

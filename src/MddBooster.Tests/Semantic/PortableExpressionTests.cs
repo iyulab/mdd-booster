@@ -30,14 +30,14 @@ public class PortableExpressionTests
     [InlineData("concat(a, ' ', b)", "CONCAT(<a>, N' ', <b>)", "concat(<a>, ' ', <b>)")]
     [InlineData("coalesce(nickname, 'x')", "COALESCE(<nickname>, N'x')", "coalesce(<nickname>, 'x')")]
     [InlineData("NULLIF(n, 0)", "NULLIF(<n>, 0)", "nullif(<n>, 0)")]
-    [InlineData("length(name)", "(LEN(CAST(<name> AS nvarchar(max)) + N'.') - 1)", "length(<name>)")]
+    [InlineData("length(name)", "(LEN(CONVERT(nvarchar(max), <name>) + N'.') - 1)", "length(<name>)")]
     [InlineData("substring(code, 2, 3)", "SUBSTRING(<code>, 2, 3)", "substring(<code> from 2 for 3)")]
     [InlineData("round(price, 2)", "ROUND(<price>, 2)", "round((<price>)::numeric, 2)")]
     [InlineData("lower(replace(title, ' ', '-'))", "LOWER(REPLACE(<title>, N' ', N'-'))", "lower(replace(<title>, ' ', '-'))")]
-    [InlineData("today()", "CAST(SYSDATETIME() AS date)", "CURRENT_DATE")]
+    [InlineData("today()", "CONVERT(date, SYSDATETIME())", "CURRENT_DATE")]
     [InlineData("now()", "SYSDATETIMEOFFSET()", "now()")]
     [InlineData("generate_uuid()", "NEWID()", "gen_random_uuid()")]
-    [InlineData("year(d)", "YEAR(<d>)", "EXTRACT(YEAR FROM <d>)::int")]
+    [InlineData("year(d)", "DATEPART(YEAR, <d>)", "EXTRACT(YEAR FROM <d>)::int")]
     [InlineData("date_add(now(), -30, 'day')", "DATEADD(DAY, -30, SYSDATETIMEOFFSET())", "(now() + (-30) * INTERVAL '1 day')")]
     [InlineData("date_diff('day', s, e)", "DATEDIFF(DAY, <s>, <e>)", "((<e>)::date - (<s>)::date)")]
     [InlineData("date_diff('year', s, e)", "DATEDIFF(YEAR, <s>, <e>)", "(EXTRACT(YEAR FROM <e>) - EXTRACT(YEAR FROM <s>))::int")]
@@ -55,16 +55,16 @@ public class PortableExpressionTests
     [Fact]
     public void A_boolean_predicate_is_a_case_on_sql_server_only()
     {
-        Assert.Equal("CASE WHEN <age> >= 18 THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END",
+        Assert.Equal("CASE WHEN <age> >= 18 THEN CONVERT(bit, 1) ELSE CONVERT(bit, 0) END",
             Sql("age >= 18", SqlDialect.SqlServer, booleanResult: true));
         Assert.Equal("<age> >= 18", Sql("age >= 18", SqlDialect.PostgreSql, booleanResult: true));
-        Assert.Equal("CAST(1 AS bit)", Sql("true", SqlDialect.SqlServer, booleanResult: true));
+        Assert.Equal("CONVERT(bit, 1)", Sql("true", SqlDialect.SqlServer, booleanResult: true));
         // A CASE that yields the value is not itself a predicate, whatever its conditions compare.
         // A value of a boolean field is a bit whatever produced it — 1 and 0 alone are int, which a boolean property
         // cannot be read from.
-        Assert.Equal("CAST(CASE WHEN <a> > 1 THEN 1 ELSE 0 END AS bit)",
+        Assert.Equal("CONVERT(bit, CASE WHEN <a> > 1 THEN 1 ELSE 0 END)",
             Sql("CASE WHEN a > 1 THEN true ELSE false END", SqlDialect.SqlServer, booleanResult: true));
-        Assert.Equal("CAST(<flag> AS bit)", Sql("flag", SqlDialect.SqlServer, booleanResult: true));
+        Assert.Equal("CONVERT(bit, <flag>)", Sql("flag", SqlDialect.SqlServer, booleanResult: true));
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public class PortableExpressionTests
     [Fact]
     public void Null_has_no_length_and_text_literals_are_unicode_on_sql_server()
     {
-        Assert.Equal("(LEN(CAST(<name> AS nvarchar(max)) + N'.') - 1)", Sql("length(name)", SqlDialect.SqlServer));
+        Assert.Equal("(LEN(CONVERT(nvarchar(max), <name>) + N'.') - 1)", Sql("length(name)", SqlDialect.SqlServer));
         Assert.Equal("<name> = N'가나다'", Sql("name = '가나다'", SqlDialect.SqlServer));
         Assert.Equal("<name> = '가나다'", Sql("name = '가나다'", SqlDialect.PostgreSql));
     }
@@ -147,7 +147,7 @@ public class PortableExpressionTests
             Condition("is_open AND NOT closed", SqlDialect.PostgreSql));
         // A value is not a condition, but its WHEN is; a boolean field's predicate is one too.
         Assert.Equal("CASE WHEN (<flag> = 1) THEN N'a' ELSE N'b' END", Sql("CASE WHEN flag THEN 'a' ELSE 'b' END", SqlDialect.SqlServer));
-        Assert.Equal("CASE WHEN (<is_active> = 1) AND <age> > 18 THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END",
+        Assert.Equal("CASE WHEN (<is_active> = 1) AND <age> > 18 THEN CONVERT(bit, 1) ELSE CONVERT(bit, 0) END",
             Sql("is_active AND age > 18", SqlDialect.SqlServer, booleanResult: true));
     }
 
@@ -159,7 +159,7 @@ public class PortableExpressionTests
     [Fact]
     public void Predicates_and_conditions_beyond_a_bare_field()
     {
-        Assert.Equal("CASE WHEN (<due> < CAST(SYSDATETIME() AS date)) THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END",
+        Assert.Equal("CASE WHEN (<due> < CONVERT(date, SYSDATETIME())) THEN CONVERT(bit, 1) ELSE CONVERT(bit, 0) END",
             Sql("(due < today())", SqlDialect.SqlServer, booleanResult: true));
         Assert.Equal("CASE <kind> WHEN <preferred_kind> THEN 1 ELSE 0 END",
             Sql("CASE kind WHEN preferred_kind THEN 1 ELSE 0 END", SqlDialect.SqlServer));

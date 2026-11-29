@@ -470,8 +470,8 @@ public class FullViewRendererTests
         Assert.Contains("c0 AS (", sql);
         Assert.Contains("c1 AS (", sql);
         Assert.Contains("SELECT * FROM c1", sql);
-        Assert.Contains("CAST([Subtotal] * 0.1 AS DECIMAL(12,2)) AS [TaxAmount]", sql);
-        Assert.Contains("CAST([Subtotal] + [TaxAmount] AS DECIMAL(12,2)) AS [GrandTotal]", sql);
+        Assert.Contains("CONVERT(DECIMAL(12,2), [Subtotal] * 0.1) AS [TaxAmount]", sql);
+        Assert.Contains("CONVERT(DECIMAL(12,2), [Subtotal] + [TaxAmount]) AS [GrandTotal]", sql);
     }
 
     [Fact]

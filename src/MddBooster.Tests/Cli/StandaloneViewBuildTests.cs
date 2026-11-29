@@ -120,7 +120,7 @@ public class StandaloneViewBuildTests
             Assert.Equal(0, new BuildCommand().Run(mddDir));
             var sql = File.ReadAllText(Path.Combine(root, "db", "dbo", "Views_gen", "ClientAverage.sql"));
             Assert.Contains("c0 AS (", sql);
-            Assert.Contains("SELECT r.*, CAST([Spent] / NULLIF([Purchases], 0) AS DECIMAL(12,2)) AS [Average]", sql);
+            Assert.Contains("SELECT r.*, CONVERT(DECIMAL(12,2), [Spent] / NULLIF([Purchases], 0)) AS [Average]", sql);
             Assert.Contains("SELECT [ClientName], [Average], [Purchases], [Spent] FROM c0", sql);
         }
         finally { Cleanup(root); }
