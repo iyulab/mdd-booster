@@ -171,6 +171,38 @@ public class TSEntityDescriptionRendererTests
     }
 
     [Fact]
+    public void An_aspect_starts_with_the_key_it_shares_with_its_base_as_a_read_only_reference_named_like_the_base()
+    {
+        var models = LoadInline("""
+            ## Asset(자산)
+            - id: identifier @pk @generated
+            - code: string(20) "코드"
+
+            ## Plain
+            - id: identifier @pk @generated
+            - code: string(20) "코드"
+
+            ## AssetMaintenanceProfile ::aspect(Asset)
+            - grade: string(10) "등급"
+
+            ## PlainProfile ::aspect(Plain)
+            - note: string(10) "메모"
+            """);
+
+        var output = TSEntityDescriptionRenderer.RenderAll(models, new HashSet<string>());
+        var profile = EntityBlock(output, "AssetMaintenanceProfile");
+        var plain = EntityBlock(output, "PlainProfile");
+
+        var fields = Regex.Matches(profile, @"\{ name: '([^']+)'").Select(m => m.Groups[1].Value).ToArray();
+        Assert.Equal(["AssetId", "Grade"], fields);
+        Assert.Contains("{ name: 'AssetId', label: '자산', kind: 'reference', reference: 'Asset', readOnly: true }", profile);
+        // A base with no label of its own: its name, as a reference to it would be called anywhere else.
+        Assert.Contains("{ name: 'PlainId', label: 'Plain', kind: 'reference', reference: 'Plain', readOnly: true }", plain);
+        // An entity's own key is still not described: only the key an aspect shares says something a reader needs.
+        Assert.DoesNotContain("name: 'Id'", EntityBlock(output, "Asset"));
+    }
+
+    [Fact]
     public void A_model_with_no_group_at_all_has_one_untitled_section()
     {
         var models = LoadInline("""

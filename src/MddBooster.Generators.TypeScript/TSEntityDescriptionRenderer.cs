@@ -65,10 +65,12 @@ public static class TSEntityDescriptionRenderer
 
         foreach (var model in models)
         {
+            var aspectKey = model.AspectBase is { } aspectBase ? AspectNaming.KeyFieldName(aspectBase) : null;
             var fields = model.Fields
                 .Where(f => f.Kind is FieldKind.Stored or FieldKind.Lookup or FieldKind.Rollup or FieldKind.Computed)
                 .Where(f => !EntitySurface.IsFieldInternal(f))
-                .Where(f => !MddBooster.Core.Ast.FieldAttributes.Has(f, "pk"))
+                // An entity's own key says nothing to a reader; the key an aspect shares with its base is which row it extends.
+                .Where(f => !MddBooster.Core.Ast.FieldAttributes.Has(f, "pk") || f.Name == aspectKey)
                 .ToList();
             if (fields.Count == 0) continue;
 
@@ -101,11 +103,19 @@ public static class TSEntityDescriptionRenderer
         IReadOnlyList<ResolvedModel> allModels,
         IReadOnlySet<string> enumNames)
     {
+        // The key an aspect shares with its base is not the author's field: it is named for the base it points at — the base's
+        // label, else its name.
+        var aspectBase = owner.AspectBase is { } b && field.Name == AspectNaming.KeyFieldName(b)
+            ? allModels.FirstOrDefault(m => m.Name == b)
+            : null;
+        var label = aspectBase is not null
+            ? aspectBase.Source.Label is { Length: > 0 } baseLabel ? baseLabel : NameCasing.ToPascalCase(aspectBase.Name)
+            // The label a form shows: the author's (a lookup borrowing its target's), else the field's name — the same fallback.
+            : FieldLabels.Authored(field, owner, allModels) ?? NameCasing.ToPascalCase(field.Name);
         var parts = new List<string>
         {
             $"name: {SourceLiteral.TypeScriptString(NameCasing.ToPascalCase(field.Name))}",
-            // The label a form shows: the author's (a lookup borrowing its target's), else the field's name — the same fallback.
-            $"label: {SourceLiteral.TypeScriptString(FieldLabels.Authored(field, owner, allModels) ?? NameCasing.ToPascalCase(field.Name))}",
+            $"label: {SourceLiteral.TypeScriptString(label)}",
         };
 
         if (MddBooster.Core.Ast.FieldAttributes.FirstArg(field, "help") is { Length: > 0 } hint)
@@ -135,7 +145,8 @@ public static class TSEntityDescriptionRenderer
 
         // Not typed in by a person: derived, written by the system or the engine (the row version), or the timestamps every
         // entity inherits — a form has no control for any of them.
-        if (derived is not null || FieldAuthorship.IsSystemWritten(field) || IsInheritedTimestamp(field.Name))
+        // An aspect's shared key is its row's identity: chosen once, when the row is made, and never edited.
+        if (derived is not null || aspectBase is not null || FieldAuthorship.IsSystemWritten(field) || IsInheritedTimestamp(field.Name))
             parts.Add("readOnly: true");
 
         return "{ " + string.Join(", ", parts) + " }";
