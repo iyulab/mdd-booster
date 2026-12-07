@@ -16,7 +16,7 @@
 
 ---
 
-## Unreleased
+## 0.53.0
 
 ### `entity_description_gen.ts` 가 `::aspect` 의 공유 키를 싣는다
 
