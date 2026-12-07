@@ -194,12 +194,54 @@ public class TSEntityDescriptionRendererTests
         var plain = EntityBlock(output, "PlainProfile");
 
         var fields = Regex.Matches(profile, @"\{ name: '([^']+)'").Select(m => m.Groups[1].Value).ToArray();
-        Assert.Equal(["AssetId", "Grade"], fields);
-        Assert.Contains("{ name: 'AssetId', label: '자산', kind: 'reference', reference: 'Asset', readOnly: true }", profile);
+        // Named as the row carries it: the shared key is the entity's own key, which the row type and the OData response call `Id`.
+        Assert.Equal(["Id", "Grade"], fields);
+        Assert.Contains("{ name: 'Id', label: '자산', kind: 'reference', reference: 'Asset', readOnly: true }", profile);
         // A base with no label of its own: its name, as a reference to it would be called anywhere else.
-        Assert.Contains("{ name: 'PlainId', label: 'Plain', kind: 'reference', reference: 'Plain', readOnly: true }", plain);
+        Assert.Contains("{ name: 'Id', label: 'Plain', kind: 'reference', reference: 'Plain', readOnly: true }", plain);
         // An entity's own key is still not described: only the key an aspect shares says something a reader needs.
         Assert.DoesNotContain("name: 'Id'", EntityBlock(output, "Asset"));
+    }
+
+    [Fact]
+    public void An_aspect_whose_base_is_in_a_layer_below_is_described_like_one_whose_base_is_generated_with_it()
+    {
+        var all = LoadInline("""
+            ## Asset(자산)
+            - id: identifier @pk @generated
+            - code: string(20) "코드"
+
+            ## AssetMaintenanceProfile ::aspect(Asset)
+            - grade: string(10) "등급"
+            - replaces_id: identifier? @reference(Asset)
+            - replaces_code: string @lookup(replaces_id.code)
+            """);
+        // The upper layer's build emits only its own entities; the base is a declaration it builds on.
+        var emitted = all.Where(m => m.Name != "Asset").ToList();
+
+        var profile = EntityBlock(TSEntityDescriptionRenderer.RenderAll(emitted, new HashSet<string>(), all), "AssetMaintenanceProfile");
+
+        Assert.Contains("{ name: 'Id', label: '자산', kind: 'reference', reference: 'Asset', readOnly: true }", profile);
+        // A lookup into the layer below borrows its target field's label the same way.
+        Assert.Contains("name: 'ReplacesCode', label: '코드'", profile);
+    }
+
+    [Fact]
+    public void An_aspect_whose_base_cannot_be_read_still_describes_its_shared_key_as_a_read_only_reference_named_for_the_base()
+    {
+        var all = LoadInline("""
+            ## Asset(자산)
+            - id: identifier @pk @generated
+
+            ## AssetMaintenanceProfile ::aspect(Asset)
+            - grade: string(10) "등급"
+            """);
+        var emitted = all.Where(m => m.Name != "Asset").ToList();
+
+        // Nothing but the emitted entities to read: the label falls back to the base's name, never to the key's.
+        var profile = EntityBlock(TSEntityDescriptionRenderer.RenderAll(emitted, new HashSet<string>()), "AssetMaintenanceProfile");
+
+        Assert.Contains("{ name: 'Id', label: 'Asset', kind: 'reference', reference: 'Asset', readOnly: true }", profile);
     }
 
     [Fact]

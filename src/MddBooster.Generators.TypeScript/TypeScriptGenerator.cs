@@ -72,12 +72,12 @@ public sealed class TypeScriptGenerator(TypeScriptGeneratorOptions options) : IA
         File.WriteAllText(Path.Combine(outDir, "enum_labels_gen.ts"), enumLabelsContent);
 
         // field_schema_gen.ts — entities_gen.ts 와 같은 규칙(필드 단위 @internal 제외).
-        var fieldSchemaContent = TSFieldSchemaRenderer.RenderAll(models);
+        var fieldSchemaContent = TSFieldSchemaRenderer.RenderAll(models, context.Models);
         File.WriteAllText(Path.Combine(outDir, "field_schema_gen.ts"), fieldSchemaContent);
 
         // entity_description_gen.ts — the reading side of the same fields: sections, labels, hints, kinds, references. Same entity
         // filter and the same field-level @internal rule as field_schema_gen.ts; no write-axis statements (those are the schema's).
-        var entityDescriptionContent = TSEntityDescriptionRenderer.RenderAll(models, enumNames);
+        var entityDescriptionContent = TSEntityDescriptionRenderer.RenderAll(models, enumNames, context.Models);
         File.WriteAllText(Path.Combine(outDir, "entity_description_gen.ts"), entityDescriptionContent);
 
         // {Entity}Form_gen.tsx (optional) — 필드 단위 @internal 칸을 내지 않는다: 폼은 OData 쓰기 본문을

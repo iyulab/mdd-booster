@@ -72,6 +72,50 @@ public sealed class TypeScriptGeneratorTests : IDisposable
     }
 
     /// <summary>
+    /// A build that references a lower layer emits only its own entities, but what it writes still reads the layer below:
+    /// an aspect's shared key is labelled like its base, and a lookup into the base borrows the base field's label.
+    /// </summary>
+    [Fact]
+    public void Descriptions_and_schemas_read_labels_from_the_layer_below()
+    {
+        Directory.CreateDirectory(_root);
+        var core = Path.Combine(_root, "core.m3l.md");
+        var upper = Path.Combine(_root, "upper.m3l.md");
+        File.WriteAllText(core, """
+            # Namespace: test
+
+            ## Asset(자산)
+            - id: identifier @pk @generated
+            - code: string(20) "코드"
+            """);
+        File.WriteAllText(upper, """
+            # Namespace: test
+
+            ## AssetProfile ::aspect(Asset)
+            - grade: string(10) "등급"
+            - replaces_id: identifier? @reference(Asset)
+            - replaces_code: string @lookup(replaces_id.code)
+            """);
+        var ast = new M3lLoader().LoadFiles([core, upper]);
+        var context = new GeneratorContext
+        {
+            Models = new InterfaceResolver(ast).ResolveAll(),
+            Enums = ast.Enums,
+            WorkingDirectory = _root,
+            References = new ReferenceSet(new Dictionary<string, string> { [core] = "Core.Entities" }),
+        };
+
+        new TypeScriptGenerator(new TypeScriptGeneratorOptions { OutputPath = "types" }).Generate(context);
+
+        var description = File.ReadAllText(Path.Combine(_root, "types", "entity_description_gen.ts"));
+        Assert.DoesNotContain("\n  Asset: {", description);
+        Assert.Contains("{ name: 'Id', label: '자산', kind: 'reference', reference: 'Asset', readOnly: true }", description);
+        Assert.Contains("name: 'ReplacesCode', label: '코드'", description);
+        var schema = File.ReadAllText(Path.Combine(_root, "types", "field_schema_gen.ts"));
+        Assert.Matches(@"ReplacesCode: \{[^}]*label: '코드'", schema);
+    }
+
+    /// <summary>
     /// A form an earlier build wrote for an entity this build no longer emits — renamed, removed,
     /// or filtered out — is deleted, and the deletion is reported.
     /// </summary>
