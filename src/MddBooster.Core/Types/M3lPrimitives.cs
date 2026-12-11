@@ -24,7 +24,7 @@ public static class M3lPrimitives
         "date", "time", "timestamp", "datetime",
         "phone", "email", "url",
         "json", "binary",
-        "rowversion",
+        "rowversion", "writesequence",
     };
 
     /// <summary>
@@ -37,6 +37,18 @@ public static class M3lPrimitives
     /// <summary>Whether <paramref name="field"/> is the model's row version.</summary>
     public static bool IsRowVersion(M3L.Native.FieldNode field) =>
         string.Equals(field.Type, RowVersion, StringComparison.Ordinal);
+
+    /// <summary>
+    /// The position of the transaction that wrote the row, assigned by the database engine and ordered
+    /// (specification §10.4.1) — for append-only rows a reader reads on from. A real column on both
+    /// dialects: SQL Server's <c>rowversion</c>, PostgreSQL's <c>xid8</c> defaulting to the writing
+    /// transaction's id.
+    /// </summary>
+    public const string WriteSequence = "writesequence";
+
+    /// <summary>Whether <paramref name="field"/> is the model's write sequence.</summary>
+    public static bool IsWriteSequence(M3L.Native.FieldNode field) =>
+        string.Equals(field.Type, WriteSequence, StringComparison.Ordinal);
 
     public static bool Contains(string? typeName) =>
         typeName is not null && All.Contains(typeName);

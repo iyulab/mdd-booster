@@ -262,6 +262,14 @@ public static class PostgresTableRenderer
             return sb.ToString();
         }
 
+        // The write sequence is the inserting transaction's id. A model cannot give it a default (M3L-E024) — this is
+        // how the engine sets it. An update leaves it as it was: the value stamps the insert.
+        if (m3lType == M3lPrimitives.WriteSequence)
+        {
+            sb.Append(" DEFAULT pg_current_xact_id()");
+            return sb.ToString();
+        }
+
         var defaultValue = MddBooster.Core.Ast.FieldAttributes.EffectiveDefault(field);
         if (!string.IsNullOrEmpty(defaultValue))
         {

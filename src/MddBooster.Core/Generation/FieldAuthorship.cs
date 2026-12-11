@@ -31,8 +31,9 @@ public static class FieldAuthorship
     }
 
     /// <summary>
-    /// Nobody enters the value: the model declares it <c>@system</c>, or it is the row version the database engine sets.
+    /// Nobody enters the value: the model declares it <c>@system</c>, or the database engine sets it — the row version or
+    /// the write sequence.
     /// </summary>
     public static bool IsSystemWritten(FieldNode field)
-        => IsDeclaredSystem(field) || M3lPrimitives.IsRowVersion(field);
+        => IsDeclaredSystem(field) || M3lPrimitives.IsRowVersion(field) || M3lPrimitives.IsWriteSequence(field);
 }

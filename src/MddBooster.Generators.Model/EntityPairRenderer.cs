@@ -565,6 +565,16 @@ public static class EntityPairRenderer
             // the ETag source. The runtime keeps a concurrency token out of every write body.
             if (MddBooster.Core.Types.M3lPrimitives.IsRowVersion(f))
                 sb.AppendLine("    [Timestamp]");
+
+            // The write sequence — the engine sets it and a reader compares it, so it is no concurrency token and no
+            // ETag ([Timestamp] would make it both). Computed: EF stores no value a caller gives, on a create or an update,
+            // and reads back the one the engine set. The store type names the column the SQL target emits — without it EF
+            // maps a ulong to a decimal, and a comparison would not reach the column as its own type.
+            if (MddBooster.Core.Types.M3lPrimitives.IsWriteSequence(f))
+            {
+                sb.AppendLine("    [DatabaseGenerated(DatabaseGeneratedOption.Computed)]");
+                sb.Append("    [Column(TypeName = \"").Append(postgres ? "xid8" : "rowversion").AppendLine("\")]");
+            }
         }
 
         // [Searchable] — @searchable, the fields free-text search is meant for. The runtime's $search

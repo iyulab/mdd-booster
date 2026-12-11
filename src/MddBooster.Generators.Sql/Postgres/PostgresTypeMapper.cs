@@ -76,6 +76,10 @@ public static class PostgresTypeMapper
             // The xmin system column's type. The table renderer emits no column for a row version;
             // this names what the views project under the field's name.
             "rowversion" => "xid",
+            // The writing transaction's 64-bit id, which does not wrap around; the table renderer gives the column the
+            // default that fills it. pg_snapshot_xmin(pg_current_snapshot()) is the bound below which every value has
+            // finished.
+            "writesequence" => "xid8",
             _ => throw new NotSupportedException($"지원하지 않는 M3L 타입: '{m3lType}'"),
         };
     }

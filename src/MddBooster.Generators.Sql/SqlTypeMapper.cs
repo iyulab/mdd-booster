@@ -73,6 +73,10 @@ public static class SqlTypeMapper
             "binary" => "VARBINARY(MAX)",
             // The engine sets the value on every write; the column is the row's version.
             "rowversion" => "ROWVERSION",
+            // The same engine-set column, read for its order: a later writing transaction gets a larger value, and
+            // MIN_ACTIVE_ROWVERSION() is the bound below which every value is committed. A table has one such column —
+            // the model allows one write sequence and none beside a row version.
+            "writesequence" => "ROWVERSION",
             _ => throw new NotSupportedException($"지원하지 않는 M3L 타입: '{m3lType}'"),
         };
     }

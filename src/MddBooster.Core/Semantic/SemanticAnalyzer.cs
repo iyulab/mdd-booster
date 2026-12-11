@@ -642,7 +642,8 @@ public sealed class SemanticAnalyzer
 
         var noCallerWrites = field.Kind != FieldKind.Stored
             ? $"{field.Kind.ToString().ToLowerInvariant()} 칸은 저장되지 않는다"
-            : M3lPrimitives.IsRowVersion(field) ? "행 버전(rowversion)은 엔진이 쓴다" : null;
+            : M3lPrimitives.IsRowVersion(field) ? "행 버전(rowversion)은 엔진이 쓴다"
+            : M3lPrimitives.IsWriteSequence(field) ? "쓰기 순번(writesequence)은 엔진이 쓴다" : null;
         if (noCallerWrites is not null)
         {
             diagnostics.Add(new SemanticDiagnostic(

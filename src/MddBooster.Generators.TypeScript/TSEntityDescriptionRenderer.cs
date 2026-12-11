@@ -179,7 +179,7 @@ public static class TSEntityDescriptionRenderer
         var baseType = type.Contains('(') ? type[..type.IndexOf('(')] : type;
         return (baseType switch
         {
-            "integer" or "long" or "short" or "byte" or "float" or "double" or "decimal" => "number",
+            "integer" or "long" or "short" or "byte" or "float" or "double" or "decimal" or "writesequence" => "number",
             "boolean" => "boolean",
             "date" => "date",
             "time" => "time",

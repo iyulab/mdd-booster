@@ -21,6 +21,14 @@
 ### `M3L.Native` 0.30.0
 
 - 고정한 파서 판을 0.30.0 으로 올렸다 — 새 원시형 `writesequence`(명세 §10.4.1)와 그 규칙(`M3L-E037` · 확장된 `M3L-E024`)이 든 판이다. 아래 `writesequence` 매핑이 이 판을 쓴다. `docs/m3l-support.md` 가 가리키는 명세 판도 함께 옮겼다.
+### `writesequence` — 엔진이 매기는 쓰기 순번
+
+- M3L 명세 §10.4.1 의 새 원시형 `writesequence` 를 모든 타깃이 싣는다. 행을 쓴 트랜잭션의 자리로, 순서가 뜻이다 — 한 번 쓰고 고치지 않는 행을
+  읽은 자리부터 이어 읽는 독자를 위한 형이다.
+- SQL Server 는 `ROWVERSION` 칸, PostgreSQL 은 `xid8 NOT NULL DEFAULT pg_current_xact_id()` 칸이다. 두 방언 모두 실제 칸이라 `@index` 를 받는다.
+- 엔티티(쓰기 · 읽기)는 두 방언 모두 `long` 이고(OData 의 `Edm.Int64` 가 캐스트 없이 칸을 읽는다 — `ulong` 은 OData 가 `bigint` 캐스트를 걸어 PostgreSQL `xid8` 에서 질의가 실패한다) `[DatabaseGenerated(DatabaseGeneratedOption.Computed)]` 와 칸 형(`rowversion` · `xid8`)을 싣는다.
+  EF 는 호출자가 넣은 값을 만들 때도 고칠 때도 저장하지 않고 엔진의 값을 읽어 온다. `[Timestamp]` 가 아니다 — 동시성 토큰도 ETag 도 아니다.
+- TypeScript 는 `number`, 필드 스키마는 `readOnly: true`, 폼에는 칸이 없다. `@system` 을 붙이면 `MDD039` 가 아무것도 바꾸지 않는다고 알린다.
 
 ## 0.54.0
 

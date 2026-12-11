@@ -107,6 +107,11 @@ public static class CSharpTypeMapper
             "json" => "string",
             "binary" => "byte[]",
             "rowversion" => postgres ? "uint" : "byte[]",
+            // One shape on both databases, because a reader compares it. long, not ulong: OData has no unsigned type and
+            // reads a ulong as Edm.Int64 through a cast, which PostgreSQL has none of for xid8 and which keeps SQL Server
+            // from seeking the column's index. EF reads SQL Server's rowversion as a big-endian long, whose order is the
+            // column's, and Npgsql reads xid8 as long; neither engine hands out values past long's range.
+            "writesequence" => "long",
             _ => throw new NotSupportedException($"Unsupported M3L type: '{m3lType}'"),
         };
     }
@@ -121,7 +126,7 @@ public static class CSharpTypeMapper
     {
         "identifier" or "boolean" or "integer" or "long" or "short" or "byte"
             or "float" or "double" or "decimal"
-            or "date" or "time" or "timestamp" or "datetime" => true,
+            or "date" or "time" or "timestamp" or "datetime" or "writesequence" => true,
         // phone/email/url now map to string (reference type)
         "phone" or "email" or "url" => false,
         _ => false,

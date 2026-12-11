@@ -72,6 +72,9 @@ public static class TypeScriptTypeMapper
             // row version serializes as a base64 string, PostgreSQL's (xmin) as a number. A client
             // compares it for equality or, better, sends the entity's ETag back — never computes.
             "rowversion" => "string | number",
+            // A number on both databases (the server reads it as an unsigned 64-bit integer); a client keeps the last one
+            // it read and asks for what came after.
+            "writesequence" => "number",
             _ => throw new NotSupportedException($"Unsupported M3L type: '{m3lType}'"),
         };
     }

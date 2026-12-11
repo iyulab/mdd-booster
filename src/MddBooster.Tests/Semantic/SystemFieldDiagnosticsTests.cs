@@ -54,6 +54,7 @@ public class SystemFieldDiagnosticsTests
     [InlineData("- line_count: integer @rollup(OrderLine.order_id, count) @system", "rollup")]
     [InlineData("- total: decimal(12,2) @computed(\"quantity * price\") @system", "computed")]
     [InlineData("- row_version: rowversion @system", "rowversion")]
+    [InlineData("- seq: writesequence @system", "writesequence")]
     public void On_a_field_no_caller_writes_it_warns_that_it_changes_nothing(string field, string said)
     {
         var diagnostics = Analyze(field);

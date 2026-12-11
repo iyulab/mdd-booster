@@ -380,3 +380,25 @@ target follows it:
 `[Timestamp]` on the write type makes an update with a stale version affect no row; on the read
 type it is what an OData model builder turns into the entity's ETag. An index on a row version is
 generated on SQL Server and refused on PostgreSQL, where a system column cannot be indexed.
+
+## §10.4.1 Primitive Types — write sequences
+
+**What this generator implements** for `writesequence` — a real column on both dialects, and one CLR type, because a
+reader compares the values — `long`, which OData carries as `Edm.Int64` without a cast (it has no unsigned type, and
+PostgreSQL has no cast from `xid8` to `bigint`):
+
+| | SQL Server | PostgreSQL |
+|---|---|---|
+| Table | `[Seq] ROWVERSION NOT NULL` | `seq xid8 NOT NULL DEFAULT pg_current_xact_id()` |
+| Index | `@index` and `### Indexes` entries generated | same |
+| Views | projected like any column | same |
+| Entities (write and read) | `[DatabaseGenerated(DatabaseGeneratedOption.Computed)] [Column(TypeName = "rowversion")] public long Seq` | same, with `TypeName = "xid8"` |
+| TypeScript | `Seq: number` | same |
+| Field schema / forms | `readOnly: true`, not `required`; no form control | same |
+
+The value is the engine's, never a caller's: EF stores none a caller sets, on a create or an update, and reads back the
+one the engine assigned. It is not a concurrency token and not an ETag — a model that wants both declares a
+`rowversion` as well, which the specification refuses beside a write sequence (`M3L-E037`) because a SQL Server table
+has one such column. The bound a reader reads up to is the engine's: `MIN_ACTIVE_ROWVERSION()` on SQL Server,
+`pg_snapshot_xmin(pg_current_snapshot())` on PostgreSQL. SQL Server gives an updated row a new value and PostgreSQL
+keeps the inserting transaction's — the type is meant for rows written once.

@@ -186,6 +186,7 @@ public class ModelTargetAxisCoverageTests
             ["phone"] = (TypeDisposition.Carried, "as email"),
             ["url"] = (TypeDisposition.Carried, "as email"),
             ["rowversion"] = (TypeDisposition.Carried, "the engine owns the value; it becomes [Timestamp] — a concurrency token EF reads as generated on add and update"),
+            ["writesequence"] = (TypeDisposition.Carried, "the engine owns the value; it becomes [DatabaseGenerated(Computed)] with the column's store type — EF stores no caller's value and reads the engine's back, with no concurrency token"),
 
             // ---- constraint-bearing, not carried ----
             ["binary"] = (TypeDisposition.AsymmetricGap, "the (n) parameter sizes the column as VARBINARY(n); [MaxLength(n)] would be the counterpart, and its absence is asserted in FieldConstraintRenderTests"),
