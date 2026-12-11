@@ -16,6 +16,12 @@
 
 ---
 
+## Unreleased
+
+### `M3L.Native` 0.30.0
+
+- 고정한 파서 판을 0.30.0 으로 올렸다 — 새 원시형 `writesequence`(명세 §10.4.1)와 그 규칙(`M3L-E037` · 확장된 `M3L-E024`)이 든 판이다. 아래 `writesequence` 매핑이 이 판을 쓴다. `docs/m3l-support.md` 가 가리키는 명세 판도 함께 옮겼다.
+
 ## 0.54.0
 
 ### `M3L.Native` 0.29.1
