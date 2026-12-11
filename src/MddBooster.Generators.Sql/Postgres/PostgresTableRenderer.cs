@@ -270,14 +270,10 @@ public static class PostgresTableRenderer
             return sb.ToString();
         }
 
-        var defaultValue = MddBooster.Core.Ast.FieldAttributes.EffectiveDefault(field);
-        if (!string.IsNullOrEmpty(defaultValue))
+        // A default that has no PostgreSQL form stopped the build before this (ExpressionRefusals, MDD059).
+        if (ColumnDefaults.For(field, SqlDialect.PostgreSql, enumLookup).Sql is { } mapped)
         {
-            var mapped = ColumnDefaults.PostgreSql(defaultValue!, m3lType, enumLookup);
-            if (mapped is not null)
-            {
-                sb.Append(" DEFAULT ").Append(mapped);
-            }
+            sb.Append(" DEFAULT ").Append(mapped);
         }
         return sb.ToString();
     }

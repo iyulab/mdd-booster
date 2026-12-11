@@ -115,6 +115,15 @@ elements). A standalone `::view` column projected with `@from` takes its source'
 array over a single value, or the reverse, is an error (`MDD030`); a list-valued rollup or computed view
 column leaves the view out (`MDD031`).
 
+## §2.5.5 Advanced Default Value Expressions
+
+**What this generator implements** — a default the parser reads as an expression (a function call, or anything in
+backticks) is translated from the portable subset of §10.7 into the column's `DEFAULT`, on both dialects:
+`today()`, `now()`, `generate_uuid()`, `date_add(today(), 1, 'year')`. A column default cannot read the row, so an
+expression naming a field (§2.5.5.2, §2.5.5.3) has no column form here. That, an expression outside the subset, and a
+literal the column's type cannot hold (`yes` for a `boolean`) stop the build with `MDD059` rather than leave the
+column without its default.
+
 ## §2.5.6 Custom Framework Attributes
 
 **What this generator implements** — none of them. A custom attribute parses and reaches the model,

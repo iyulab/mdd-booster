@@ -63,9 +63,9 @@ public class ModelTargetAstAxisCoverageTests
                 "`T?[]` — List<T?> and (T | null)[]; without it, PostgreSQL holds the elements non-null with a CHECK"),
             ["Kind"] = (Disposition.Carried, "stored or derived (lookup, rollup, computed) — decides where the value is read from"),
             ["DefaultValue"] = (Disposition.Carried, "`= value` — the column default and the C# initializer (FieldAttributes.EffectiveDefault)"),
-            ["DefaultValueType"] = (Disposition.UnimplementedEverywhere,
-                "the parser's literal/expression classification of the default. Not read: each target interprets the " +
-                "default's text by its own rules"),
+            ["DefaultValueType"] = (Disposition.Carried,
+                "the parser's literal/expression classification of the default — the Sql target translates an expression " +
+                "from the portable subset and writes a literal in the column's type (ColumnDefaults; MDD059 when neither fits)"),
             ["Description"] = (Disposition.Carried, "the XML doc comment, and the display name when no Label is written"),
             ["Attributes"] = (Disposition.Carried, "the attribute vocabulary — ratcheted on its own in ModelTargetAxisCoverageTests"),
             ["FrameworkAttrs"] = (Disposition.Reported, "custom framework attributes — listed among the unconsumed elements (AstAccounting)"),

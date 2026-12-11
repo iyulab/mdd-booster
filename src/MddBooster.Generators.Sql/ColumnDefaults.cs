@@ -1,4 +1,5 @@
 using M3L.Native;
+using MddBooster.Core.Semantic;
 
 namespace MddBooster.Generators.Sql;
 
@@ -8,7 +9,41 @@ namespace MddBooster.Generators.Sql;
 /// </summary>
 internal static class ColumnDefaults
 {
-    internal static string? SqlServer(
+    /// <summary>A field's default in one dialect: the SQL to put after <c>DEFAULT</c>, or why there is none.</summary>
+    /// <param name="Sql">The default's SQL, or <c>null</c> when the field declares none or it cannot be one.</param>
+    /// <param name="Refusal">Why a declared default has no form in the dialect, or <c>null</c>.</param>
+    internal sealed record Default(string? Sql, string? Refusal);
+
+    /// <summary>
+    /// The default <paramref name="field"/> declares, in <paramref name="dialect"/>. A default the parser reads as an
+    /// expression (a function call, or anything in backticks — specification §2.5.5) is translated from M3L's portable
+    /// subset (§10.7), like a computed field: <c>today()</c>, <c>generate_uuid()</c>, <c>date_add(today(), 1, 'year')</c>.
+    /// It reads no field — neither database lets a column default read the row. A literal is written in the column's
+    /// type. Anything else has no form here and is a refusal, never a column without its default.
+    /// </summary>
+    internal static Default For(FieldNode field, SqlDialect dialect, IReadOnlyDictionary<string, EnumNode>? enumLookup)
+    {
+        var raw = MddBooster.Core.Ast.FieldAttributes.EffectiveDefault(field);
+        if (string.IsNullOrEmpty(raw) || field.Type is not { } m3lType) return new Default(null, null);
+
+        if (field.DefaultValueType == DefaultValueType.Expression)
+        {
+            var result = PortableExpression.Translate(raw, dialect, c => c,
+                outOfScope: name => $"'{name}' (a column default cannot read the row's fields)");
+            return result.Sql is { } sql
+                ? new Default(sql.Contains(' ') ? $"({sql})" : sql, null)
+                : new Default(null, $"\"{raw}\" 은(는) 이식 가능한 기본값 식이 아니다({string.Join(", ", result.Unsupported)})");
+        }
+
+        var literal = dialect == SqlDialect.SqlServer
+            ? SqlServer(raw, m3lType, enumLookup)
+            : PostgreSql(raw, m3lType, enumLookup);
+        return literal is not null
+            ? new Default(literal, null)
+            : new Default(null, $"'{raw}' 은(는) {m3lType} 칸의 값이 아니다");
+    }
+
+    private static string? SqlServer(
         string raw, string m3lType,
         IReadOnlyDictionary<string, EnumNode>? enumLookup)
     {
@@ -68,7 +103,7 @@ internal static class ColumnDefaults
         return null;
     }
 
-    internal static string? PostgreSql(
+    private static string? PostgreSql(
         string raw, string m3lType, IReadOnlyDictionary<string, EnumNode>? enumLookup)
     {
         var trimmed = raw.Trim();

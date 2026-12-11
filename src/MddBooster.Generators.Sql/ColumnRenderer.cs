@@ -90,14 +90,10 @@ public static class ColumnRenderer
         // dacpac이 서버 표현식과 매칭하지 못해 매번 Drop→Create를 유발하므로 금지.
 
         // 기본값 처리 — `= value` 구문 우선, 없으면 @default(value) 속성 (스펙 §10.8.1).
-        var defaultValue = MddBooster.Core.Ast.FieldAttributes.EffectiveDefault(field);
-        if (!string.IsNullOrEmpty(defaultValue))
+        // A default that has no SQL Server form stopped the build before this (ExpressionRefusals, MDD059).
+        if (ColumnDefaults.For(field, SqlDialect.SqlServer, enumLookup).Sql is { } def)
         {
-            var def = ColumnDefaults.SqlServer(defaultValue!, m3lType, enumLookup);
-            if (def is not null)
-            {
-                parts.Add($"DEFAULT {def}");
-            }
+            parts.Add($"DEFAULT {def}");
         }
 
         return string.Join(" ", parts);
