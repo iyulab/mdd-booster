@@ -273,60 +273,13 @@ public static class PostgresTableRenderer
         var defaultValue = MddBooster.Core.Ast.FieldAttributes.EffectiveDefault(field);
         if (!string.IsNullOrEmpty(defaultValue))
         {
-            var mapped = MapDefaultValue(defaultValue!, m3lType, enumLookup);
+            var mapped = ColumnDefaults.PostgreSql(defaultValue!, m3lType, enumLookup);
             if (mapped is not null)
             {
                 sb.Append(" DEFAULT ").Append(mapped);
             }
         }
         return sb.ToString();
-    }
-
-    private static string? MapDefaultValue(
-        string raw, string m3lType, IReadOnlyDictionary<string, EnumNode>? enumLookup)
-    {
-        var trimmed = raw.Trim();
-
-        if (m3lType == "boolean")
-        {
-            return trimmed switch
-            {
-                "true" => "true",
-                "false" => "false",
-                _ => null,
-            };
-        }
-
-        if (string.Equals(trimmed, "now()", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(trimmed, "current_timestamp", StringComparison.OrdinalIgnoreCase))
-        {
-            return "now()";
-        }
-
-        // 숫자 리터럴 — tsql 쪽과 같은 이유로 불변 문화로 읽는다.
-        if (double.TryParse(trimmed, System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out _))
-        {
-            return trimmed;
-        }
-
-        if (trimmed.Length >= 2 && trimmed.StartsWith('"') && trimmed.EndsWith('"'))
-        {
-            return AnsiLiteral(trimmed.Substring(1, trimmed.Length - 2));
-        }
-
-        // enum·string 계열의 quote 없는 raw default — T-SQL 경로와 같은 정책, 리터럴만 ANSI
-        if (enumLookup is not null && enumLookup.ContainsKey(m3lType))
-        {
-            return AnsiLiteral(trimmed);
-        }
-        if (m3lType == "string" || m3lType == "text"
-            || m3lType.StartsWith("string(", StringComparison.OrdinalIgnoreCase))
-        {
-            return AnsiLiteral(trimmed);
-        }
-
-        return null;
     }
 
     /// <summary>
