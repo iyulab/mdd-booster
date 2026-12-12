@@ -35,7 +35,7 @@
 
 ## 개발
 
-.NET 10 SDK 가 필요하다.
+.NET 11 SDK 가 필요하다(`global.json`). 프로젝트 대상은 net10.0 이고, 시험은 .NET 10 런타임에서 돈다.
 
 ```bash
 dotnet build MddBooster.slnx
