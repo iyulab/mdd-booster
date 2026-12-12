@@ -9,7 +9,7 @@ M3L → SQL/C#/API 코드 생성기. 단일 `tables.m3l.md` 소스로 SSDT 스�
 
 ## 빠른 시작
 
-.NET 10 SDK 가 필요하다.
+.NET 10 이상의 SDK 가 필요하다(도구는 더 새로운 큰 판 런타임에서도 돈다).
 
 ```bash
 dotnet tool install -g mdd

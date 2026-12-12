@@ -16,6 +16,9 @@
   <PropertyGroup>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>mdd</ToolCommandName>
+    <!-- A global tool runs on whatever runtime the machine has; without this it starts only
+         where the 10.0 runtime is installed (an SDK 11 image carries only runtime 11). -->
+    <RollForward>Major</RollForward>
     <PackageId>mdd</PackageId>
     <Description>M3L(.m3l.md) → SQL / EF Core / API / TypeScript 코드 생성 CLI. mdd-booster 스택의 코드 제너레이터.</Description>
     <Authors>iyulab</Authors>
