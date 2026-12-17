@@ -32,11 +32,10 @@ public static class AstAccounting
         unconsumed.AddRange(ast.Flows.Select(f => $"::flow {f.Name}"));
         unconsumed.AddRange(ast.Extensions.Keys.Select(k => $"extension {k}"));
 
-        // A header's display label — `## Customer(고객)` — names the model, interface, view or enum itself.
-        // Field and enum-value labels reach every target that names them to a person; a header's has no
-        // counterpart in any generated artifact (no target writes a display name for a type), so it is
-        // said here rather than dropped without a word.
-        unconsumed.AddRange(ast.Models.Concat(ast.Interfaces).Concat(ast.Views)
+        // A header's display label — `## Customer(고객)` — names the thing itself. A model's and a view's is the
+        // [Display] of the classes written for it. An interface is written as no class, and [Display] may not stand
+        // on an enum type, so theirs is said here rather than dropped without a word.
+        unconsumed.AddRange(ast.Interfaces
             .Where(m => !string.IsNullOrWhiteSpace(m.Label))
             .Select(m => $"{m.Name}: 머리 라벨 ({m.Label})"));
         unconsumed.AddRange(ast.Enums

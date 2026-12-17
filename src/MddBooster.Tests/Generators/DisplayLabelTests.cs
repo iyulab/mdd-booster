@@ -112,11 +112,26 @@ public class DisplayLabelTests
     }
 
     [Fact]
+    public void A_model_header_label_is_the_display_name_of_its_classes()
+    {
+        var labelled = EntityPairRenderer.Render(new InterfaceResolver(Load(
+            "## Customer(고객)\n> 거래하는 회사.\n- id: identifier @pk @generated\n")).ResolveAll()[0], "Test.Ns");
+        Assert.Contains("[Display(Name = \"고객\")]", labelled.Write);
+        Assert.Contains("[Display(Name = \"고객\")]", labelled.Read);
+
+        // A description is documentation, not a name: without a label the class says nothing.
+        var plain = EntityPairRenderer.Render(new InterfaceResolver(Load(
+            "## Customer\n> 거래하는 회사.\n- id: identifier @pk @generated\n")).ResolveAll()[0], "Test.Ns");
+        Assert.DoesNotContain("[Display(", plain.Write);
+    }
+
+    [Fact]
     public void A_header_label_no_target_reads_is_reported_unconsumed()
     {
         var unconsumed = AstAccounting.ListUnconsumed(Load(
-            "## Customer(고객)\n- id: identifier @pk @generated\n\n## Status(상태) ::enum\n- open\n"));
-        Assert.Contains("Customer: 머리 라벨 (고객)", unconsumed);
+            "## Customer(고객) : Named\n- id: identifier @pk @generated\n\n## Named(이름 있는 것) ::interface\n- name: string(10)\n\n## Status(상태) ::enum\n- open\n"));
+        Assert.DoesNotContain(unconsumed, u => u.StartsWith("Customer", StringComparison.Ordinal)); // written — the next test
+        Assert.Contains("Named: 머리 라벨 (이름 있는 것)", unconsumed);
         Assert.Contains("Status ::enum: 머리 라벨 (상태)", unconsumed);
     }
 }

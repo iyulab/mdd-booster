@@ -24,11 +24,13 @@ public static class ViewEntityRenderer
         sb.AppendLine();
         sb.AppendLine("using System;");
         if (view.Columns.Any(c => c.Field.Array)) sb.AppendLine("using System.Collections.Generic;");
+        if (!string.IsNullOrWhiteSpace(view.Source.Label)) sb.AppendLine("using System.ComponentModel.DataAnnotations;");
         sb.AppendLine();
         sb.Append("namespace ").Append(ns).AppendLine(";");
         sb.AppendLine();
 
         XmlDocComment.AppendSummary(sb, view.Source.Description, indent: "");
+        EntityPairRenderer.AppendDisplay(sb, view.Source.Label);
         sb.Append("public partial class ").Append(NameCasing.ToPascalCase(view.Name)).AppendLine(" : IKeyed");
         sb.AppendLine("{");
 
