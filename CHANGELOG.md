@@ -16,7 +16,7 @@
 
 ---
 
-## Unreleased
+## 0.56.0
 
 ### Added
 
