@@ -80,6 +80,7 @@ public static class ShortNames
         foreach (var field in fields ?? [])
         {
             if (field.TypeQualifiedName is { } type) field.Type = Short(type);
+            ReadForeignKeyAsReference(field);
             if (field.ReferenceQualifiedName is { } target) RewriteFirstArg(field, "reference", _ => Short(target));
             if (field.Rollup is { TargetQualifiedName: { } rollupTarget } rollup) rollup.Target = Short(rollupTarget);
             if (relations.Count > 0)
@@ -95,6 +96,24 @@ public static class ShortNames
             }
             Fields(field.Fields, relations);
         }
+    }
+
+    /// <summary>
+    /// <c>@fk(Model.field)</c> declares the key <c>@reference(Model)</c> does, its target column written out (M3L §10.8.2),
+    /// so the field carries that <c>@reference</c> as well and every output reads one spelling. The <c>@fk</c> stays: which
+    /// column it names is judged once the models are resolved (<c>MDD060</c>).
+    /// </summary>
+    private static void ReadForeignKeyAsReference(FieldNode field)
+    {
+        if (FieldAttributes.Has(field, "reference") || FieldAttributes.Find(field, "fk") is not { } key) return;
+        if (FieldAttributes.FirstArg(field, "fk") is not { Length: > 0 } written) return;
+        var dot = written.LastIndexOf('.');
+        field.Attributes.Add(new FieldAttribute
+        {
+            Name = "reference",
+            Args = [JsonSerializer.SerializeToElement(dot > 0 ? written[..dot] : written)],
+            Cascade = key.Cascade,
+        });
     }
 
     private static void RewriteFirstArg(FieldNode field, string attribute, Func<string, string> rewrite)

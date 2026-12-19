@@ -175,7 +175,8 @@ reference is refused by the database when the delete is saved.
 
 ## §3.2.5 Relationship Attributes
 
-**What this generator implements**: the `@reference(Target)` attribute and the delete action a key
+**What this generator implements**: the `@reference(Target)` attribute — or `@fk(Target.field)`, the same
+key with its column written out, which must be the target's primary key (`MDD060`) — and the delete action a key
 declares — the symbol after it (`!` `?` `!!`) or `on_delete` (`- on_delete: cascade` in the extended
 format, or `@on_delete(cascade)`; `cascade` · `set_null` · `restrict` · `no_action`). Foreign keys,
 navigation properties and lookup redirects are all built from the reference; a symbol and an

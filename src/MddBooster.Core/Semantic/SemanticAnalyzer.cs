@@ -53,6 +53,7 @@ public sealed class SemanticAnalyzer
             {
                 CheckFieldType(model, field, diagnostics);
                 CheckReferenceTarget(model, field, diagnostics);
+                CheckForeignKeyColumn(model, field, diagnostics);
                 CheckSetNullOnRequiredKey(model, field, diagnostics);
                 CheckLookupPath(model, field, diagnostics);
                 CheckRollupTarget(model, field, diagnostics);
@@ -877,6 +878,33 @@ public sealed class SemanticAnalyzer
             "MDD023",
             $"'{model.Name}.{field.Name}' 의 SET NULL(@reference(…)? 또는 on_delete: set_null)은 삭제 시 NULL 로 두라는 뜻인데 이 키는 NULL 을 허용하지 않습니다. " +
             "필드를 nullable(`identifier?`)로 하거나 다른 동작(`!` NO ACTION · `!!` RESTRICT)을 쓰십시오.",
+            field.Loc));
+    }
+
+    /// <summary>
+    /// <c>MDD060</c> (error): an <c>@fk(Model.field)</c> that names something other than the target's primary key — another
+    /// column, a column it does not have, or a model other than the field's own <c>@reference</c>. Every output joins a key
+    /// to the target's primary key, so such a key would be generated against a column the model did not name.
+    /// </summary>
+    private void CheckForeignKeyColumn(ResolvedModel model, FieldNode field, List<SemanticDiagnostic> diagnostics)
+    {
+        if (Ast.FieldAttributes.FirstArg(field, "fk") is not { Length: > 0 } written) return;
+        if (Ast.FieldAttributes.FirstArg(field, "reference") is not { } target) return;
+        if (_models.FirstOrDefault(m => m.Name == target) is not { } principal) return; // MDD002 · MDD012 report the target
+
+        var dot = written.LastIndexOf('.');
+        var named = dot > 0 ? written[..dot] : written;
+        var column = dot > 0 ? written[(dot + 1)..] : null;
+        var sameModel = named[(named.LastIndexOf('.') + 1)..] == target
+                        || (field.ReferenceQualifiedName is { } resolved && resolved[(resolved.LastIndexOf('.') + 1)..] == target
+                            && field.Attributes.FindIndex(a => a.Name == "fk") < field.Attributes.FindIndex(a => a.Name == "reference"));
+        var key = principal.Fields.FirstOrDefault(f => Ast.FieldAttributes.Has(f, "pk"))?.Name;
+        if (sameModel && column is not null && column == key) return;
+
+        diagnostics.Add(new SemanticDiagnostic(
+            "MDD060",
+            $"'{model.Name}.{field.Name}' 필드의 @fk({written}) 는 생성할 수 없습니다 — 이 생성기의 외래 키는 대상 모델의 기본키를 가리킵니다. " +
+            $"@fk({target}.{key}) 또는 @reference({target}) 로 적으십시오.",
             field.Loc));
     }
 
