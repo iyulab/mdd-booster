@@ -29,6 +29,9 @@
 
 - **`MDD060`(오류)** — `@fk` 가 대상의 기본키가 아닌 것(다른 칸 · 없는 칸 · 같은 필드의 `@reference` 와 다른 모델)을 가리킨다. 이 생성기의
   외래 키는 언제나 대상의 기본키를 가리키므로, 적힌 것과 다른 칸으로 내지 않고 멈춘다.
+- **명세가 정의했지만 어떤 타깃도 읽지 않는 속성을 빌드가 이름 댄다** — `@check` · `@required` · `@pattern` · `@validate` ·
+  `@ledger` 등. 적어도 산출물은 그대로인데 빌드는 아무 말도 하지 않았다. 경고이며 종료 코드와 산출물은 바뀌지 않는다. 목록은
+  [m3l-support.md](https://github.com/iyulab/mdd-booster/blob/main/docs/m3l-support.md#attributes-no-target-reads).
 
 ## 0.56.0
 

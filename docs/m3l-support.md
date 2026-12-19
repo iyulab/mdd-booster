@@ -12,9 +12,9 @@ without a note is implemented as written.**
 
 Read the note before building on a section. Almost everything in the specification parses, and
 almost nothing fails a build for being unsupported. A `### Section` the language does not define,
-and a declaration no target reads, are reported as unconsumed at build time; an *attribute* the
-generator ignores is not, so it looks exactly like one it implements right up until the output is
-missing. The notes that do fail a build say so.
+a declaration no target reads, and an attribute the specification defines and no target reads are
+reported as unconsumed at build time. An attribute the specification does not define is the author's own
+and passes without a word. The notes that do fail a build say so.
 
 This page carries notes only. It used to be a full copy of the specification with the notes inside
 it, and the copy drifted from its source — section numbers moved upstream and the copy kept the old
@@ -23,25 +23,26 @@ what keeps the two from disagreeing.
 
 ## Attributes no target reads
 
-The paragraph above names the gap; this names the attributes that fall into it.
-**What this generator implements** for each of them is *nothing* — the attribute parses, reaches
-the model, and no target emits anything from it. Nothing is reported at build time either, which is
-what makes them worth listing in one place.
+**What this generator implements** for each of these is *nothing*: the model with the attribute and the model
+without it produce the same files. The build names each one it finds, with what does not happen because of it.
 
 | Attribute | The specification defines it for | Where the same intent does reach the output |
 |---|---|---|
+| `@check` (field, model) | a CHECK constraint | nowhere; `@min` · `@max` reach the API's validation, not the database |
+| `@required` | a value that is neither null nor empty | the type: without `?` the column and the API refuse null. An empty string passes |
+| `@description` | a description | the quoted description or the `>` line under the field |
+| `@on_update` on a reference | the action when the referenced key changes | nowhere; generated keys do not change. `@on_update(now())` on `updated_at` is not reported — the runtime stamps that field |
 | `@min_length` · `@max_length` | length bounds on a string field | the declared type — `string(20)` sets the column width, the API surface and the generated form together |
-| `@pattern` | a regular expression a value must match | nowhere; no check is emitted and none runs at build time |
-| `@ledger` | a table that only ever receives inserts | nowhere; no constraint, trigger or comment is emitted |
-| `@materialized` | a view whose rows are stored rather than computed per query | nowhere. The SQL target generates standalone `::view` models, but not a materialized one — that view is left out, and the build says so (`MDD031`) |
+| `@pattern` · `@validate` | a rule a value must match | nowhere |
+| `@if` · a `visible` sub-field | a field that exists under a condition | nowhere; the field is always generated |
+| `@ledger` (model) | a table that only ever receives inserts | nowhere; no constraint or trigger is emitted |
+| `@behavior` (model) | something that happens on an event | nowhere |
+| `@public` · `@private` (model) | the model's visibility | `@internal` keeps a model off the API surface |
+| `@meta` (model) | arbitrary metadata | nowhere |
+| `@materialized` (view) | a view whose rows are stored rather than computed per query | nowhere. The SQL target generates standalone `::view` models, but not a materialized one — that view is left out, and the build says so (`MDD031`) |
 
-Two attributes are absent from this list on purpose. `@validate` and `@behavior` are equally unread,
-but each has a section of its own below (§4.10, §4.3) and its own note there; repeating them here
-would give the same fact two homes that can disagree.
-
-The list is measured, not remembered: a model declaring all five produces SQL, entity and API output
-in which none of the five appears anywhere, and a test asserts exactly that. If one of them starts
-being implemented, that test fails and this table is what it points at.
+The list is measured: a test builds the same model with and without each attribute, compares every file, and
+fails when one of them starts to reach the output.
 
 ## §2.2.6 Former Names (`@renamed_from`)
 
@@ -284,8 +285,7 @@ unconsumed.
 ## §4.3.2 Behavior Section (Recommended for Multiple Behaviors)
 
 **What this generator implements**: nothing. Neither the `### Behaviors` section nor `@behavior` is
-read by any target; the section is reported as unconsumed, but the bare `@behavior` attribute form
-is not — nothing surfaces if a target starts reading it. Behaviour belongs to the application
+read by any target, and the build reports both as unconsumed. Behaviour belongs to the application
 running on the generated model, not to the generated model.
 
 ## §4.4.5 Platform-Specific Expressions
@@ -318,7 +318,7 @@ dialect's platform expression, else the portable one as written.
 **What this generator implements**: nothing. Both forms reach the model as plain attributes —
 `@if(...)` as an attribute named `if`, the sub-field form as attributes named `required` and
 `visible` — and no target reads any of them. A conditional field is emitted as an ordinary field,
-silently.
+and the build says so.
 
 ## §4.9.3 Map Types
 
@@ -333,8 +333,7 @@ refused.
 **What this generator implements**: nothing. `@validate(...)` reaches the model as an attribute
 and no target reads it — no validation is emitted from it, and none is checked at build time. Length
 bounds in the output come from the declared type, not from here. A cross-field `### Validations`
-section is carried and ignored too, though that one at least gets reported as unconsumed —
-`@validate` itself does not, because an attribute is not a section.
+section is carried and ignored too. The build reports both as unconsumed.
 
 ## §4.11.2 Using Generic Types
 

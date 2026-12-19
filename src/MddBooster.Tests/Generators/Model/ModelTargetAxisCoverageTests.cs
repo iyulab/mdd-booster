@@ -93,11 +93,11 @@ public class ModelTargetAxisCoverageTests
             // (none at present)
 
             // ---- parsed, then dropped by every target ----
-            ["fk"] = (Disposition.UnimplementedEverywhere, "@reference is the spelling the generators read"),
-            ["on_delete"] = (Disposition.UnimplementedEverywhere, "referential action; EF DeleteBehavior would be the counterpart, on the context rather than the entity"),
-            ["on_update"] = (Disposition.UnimplementedEverywhere, "as on_delete"),
+            ["fk"] = (Disposition.Carried, "read as the @reference it spells out, before any target sees the model"),
+            ["on_delete"] = (Disposition.Carried, "DeleteBehavior, on the context rather than the entity — the action the SQL target writes"),
+            ["on_update"] = (Disposition.UnimplementedEverywhere, "a referential action no target writes; the build says so"),
             ["validate"] = (Disposition.UnimplementedEverywhere, "[RegularExpression] or a custom attribute would be the counterpart"),
-            ["computed_raw"] = (Disposition.UnimplementedEverywhere, "raw-expression variant of computed; only the parsed computed form is read"),
+            ["computed_raw"] = (Disposition.Carried, "the platform's expression for the same [Computed] field"),
             ["visibility"] = (Disposition.UnimplementedEverywhere, "a surface axis rather than a presentation one — it decides whether a field is emitted at all, not how it is shown. @internal records the same decision one grain coarser, over a whole entity; no target reads a per-field spelling of it. Carrying it would not be a Model-target edit on its own: the FullView SELECT list and the Ext class it backs have to drop the field in the same pass, or the mapping fails at run time"),
 
             // ---- layers the entity does not model ----

@@ -10,9 +10,9 @@ namespace MddBooster.Core.Ast;
 /// 여기서 열거해 호출자가 경고로 가시화한다. 섹션 중 소비되는 것은 <c>### Indexes</c> 하나뿐이다.
 /// 뷰가 «생성되지 않는» 경우(Sql 타깃 없음·생성하지 않는 모양)는 빌드가 따로 말한다.
 /// <para>
-/// 속성(attribute) 축은 이 회계 대상이 아니다 — 열린 어휘라 「읽히지 않는 것」의 집합을
-/// 열거할 수 없다. 예외는 사용자 프레임워크 속성(<c>`[X]`</c>, 명세 §2.5.6)이다 — 이 생성기는
-/// 그중 어느 것도 읽지 않으므로 «읽히지 않는 것» = 선언된 것 전부라 열거할 수 있다. enum 헤더의 부모 목록(<c>## X ::enum : Base</c>)도 대상이 아니다: 파서가
+/// 속성(attribute)은 열린 어휘라 모르는 이름에는 침묵한다 — 저자의 custom 속성은 합법이다. 명세가 뜻을 정했는데
+/// 이 생성기가 읽지 않는 것(<see cref="FieldAttributes.UnreadOnFields"/> · <see cref="FieldAttributes.UnreadOnModels"/>)과
+/// 사용자 프레임워크 속성(<c>`[X]`</c>, 명세 §2.5.6)은 이름 댄다: 적은 사람은 그 뜻이 산출물에 닿는다고 믿는다. enum 헤더의 부모 목록(<c>## X ::enum : Base</c>)도 대상이 아니다: 파서가
 /// 부모의 값을 자식의 <c>Values</c> 로 합쳐 주므로(명세 §3.1.6) 모든 타깃이 상속 멤버를 이미
 /// 읽고 있다.
 /// </para>
@@ -66,6 +66,25 @@ public static class AstAccounting
 
             if (sections.Custom is null) continue;
             unconsumed.AddRange(sections.Custom.Keys.Select(k => $"{model.Name}: ### {k}"));
+        }
+
+        // Attributes the language defines and no target reads: whoever writes @check expects the database to hold it.
+        // A field taken from an interface is reported once, where it is written.
+        var named = new HashSet<(string?, int, int, string)>();
+        foreach (var owner in ast.Interfaces.Concat(ast.Models))
+        {
+            unconsumed.AddRange((owner.Attributes ?? [])
+                .Where(a => FieldAttributes.UnreadOnModels.ContainsKey(a.Name))
+                .Select(a => $"{owner.Name}: @{a.Name} — {FieldAttributes.UnreadOnModels[a.Name]}"));
+            foreach (var field in owner.Fields)
+                foreach (var attr in field.Attributes)
+                {
+                    if (!FieldAttributes.UnreadOnFields.TryGetValue(attr.Name, out var consequence)) continue;
+                    // `updated_at: timestamp = now() @on_update(now())` is how a stamp is written, not a referential action.
+                    if (attr.Name.Equals("on_update", StringComparison.OrdinalIgnoreCase) && !FieldAttributes.Has(field, "reference")) continue;
+                    if (!named.Add((field.Loc.File, field.Loc.Line, field.Loc.Col, attr.Name))) continue;
+                    unconsumed.Add($"{owner.Name}.{field.Name}: @{attr.Name} — {consequence}");
+                }
         }
 
         // Custom framework attributes (§2.5.6) are "processed by implementation-specific parsers", and

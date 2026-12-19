@@ -258,4 +258,33 @@ public static class FieldAttributes
         "display_labels", "slot", "group", "help", "label",
         "implements", "inherits", "internal", "system", "binding",
     };
+
+    /// <summary>
+    /// 명세가 필드에 정의했지만 어떤 타깃도 읽지 않는 속성 → 그래서 무엇이 일어나지 않는가. 빌드가 이름 댄다(<see cref="AstAccounting"/>).
+    /// 여기 있는 이름은 «있으나 없으나 산출물이 같다» — <c>UnreadAttributesTests</c> 가 그것을 잰다. 읽기 시작하면 여기서 뺀다.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> UnreadOnFields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["check"] = "CHECK 제약이 만들어지지 않는다",
+        ["required"] = "빈 값을 막지 않는다 (null 을 막는 것은 형의 '?' 유무다)",
+        ["description"] = "설명으로 읽지 않는다 (따옴표 설명이나 '>' 로 적는다)",
+        ["on_update"] = "외래 키에 갱신 동작이 붙지 않는다",
+        ["min_length"] = "길이를 검사하지 않는다",
+        ["max_length"] = "길이를 검사하지 않는다 (형에 적는다: string(20))",
+        ["pattern"] = "형식을 검사하지 않는다",
+        ["validate"] = "검증이 만들어지지 않는다",
+        ["if"] = "조건과 관계없이 늘 생성된다",
+        ["visible"] = "조건과 관계없이 늘 생성된다",
+    };
+
+    /// <summary><see cref="UnreadOnFields"/> 의 모델 · 뷰 머리 쪽.</summary>
+    public static readonly IReadOnlyDictionary<string, string> UnreadOnModels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["check"] = "CHECK 제약이 만들어지지 않는다",
+        ["ledger"] = "수정과 삭제를 막지 않는다",
+        ["behavior"] = "아무 동작도 만들어지지 않는다",
+        ["public"] = "공개 범위를 바꾸지 않는다",
+        ["private"] = "모델이 숨겨지지 않는다 (@internal 이 공개 표면에서 뺀다)",
+        ["meta"] = "산출물에 닿지 않는다",
+    };
 }

@@ -1594,8 +1594,9 @@ consumer-repo/
 > 그 섹션도 `@relation(...)` 속성도 읽지 않는다 — 외래 키·내비게이션·lookup 리다이렉트는 전부
 > `@reference(Target)` 에서 나온다.
 
-경고이지 오류가 아니므로 빌드는 계속된다. 속성(attribute) 축은 이 회계 대상이 아니다 —
-읽히지 않는 속성은 경고 없이 지나간다.
+**명세가 정의했지만 어떤 타깃도 읽지 않는 속성**도 무엇이 일어나지 않는지와 함께 이름 댄다 — `Item.age: @check — CHECK 제약이
+만들어지지 않는다`. 목록과 대신 쓸 것은 [m3l-support.md](docs/m3l-support.md#attributes-no-target-reads). 명세에 없는 속성은 저자의
+것이라 침묵한다. 경고이지 오류가 아니므로 빌드는 계속된다.
 
 #### 모델 확장과 소유자 접두어
 
