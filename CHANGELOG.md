@@ -16,7 +16,7 @@
 
 ---
 
-## Unreleased
+## 0.57.0
 
 ### Fixed
 
