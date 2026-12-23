@@ -16,6 +16,16 @@
 
 ---
 
+## Unreleased
+
+### Fixed
+
+- **EF Core 11 앱에서 목록 필드(`string[]` · `{enum}[]`)가 목록으로 매핑된다.** 생성된 매핑이 목록 속성을 `Property(…)` 로 설정했는데,
+  EF Core 11 부터 이 호출은 속성을 원소를 모르는 값 하나로 둔다. 그래서 `x.Tags.Contains("a")` 와 OData `any()` 가 번역되지 않고,
+  enum 목록은 멤버의 wire 이름이 아니라 **숫자로 저장된다**(PostgreSQL 에서 CHECK 제약이 있으면 쓰기가 거절되고, 없으면 숫자가 들어간다).
+  이제 `PrimitiveCollection(…)` 으로 낸다. EF Core 10 에서는 두 호출의 결과가 같다. **목록 필드가 있는 모델을 EF Core 11 로 올리기 전에
+  이 판으로 다시 생성할 것.** 이미 EF Core 11 로 쓴 데이터가 있으면 enum 목록 칸에 숫자가 있는지 확인한다.
+
 ## 0.57.0
 
 ### Fixed

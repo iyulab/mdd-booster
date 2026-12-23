@@ -111,7 +111,7 @@ public static class DbContextRenderer
             sb.AppendLine("        {");
             foreach (var (type, property) in listColumns)
             {
-                sb.Append("            modelBuilder.Entity<").Append(type).Append(">().Property(e => e.").Append(property)
+                sb.Append("            modelBuilder.Entity<").Append(type).Append(">().PrimitiveCollection(e => e.").Append(property)
                   .AppendLine(").HasColumnType(\"nvarchar(max)\");");
             }
             sb.AppendLine("        }");

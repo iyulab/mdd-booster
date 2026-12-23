@@ -272,12 +272,12 @@ CREATE TABLE public.array_holder
         var context = mapping.Context;
         var gate = context.IndexOf("if (Database.ProviderName == \"Microsoft.EntityFrameworkCore.SqlServer\")", StringComparison.Ordinal);
         Assert.True(gate > 0, context);
-        Assert.True(context.IndexOf("modelBuilder.Entity<ArrayHolder>().Property(e => e.Tags).HasColumnType(\"nvarchar(max)\");", StringComparison.Ordinal) > gate);
-        Assert.Contains("modelBuilder.Entity<ArrayHolderExt>().Property(e => e.Tags).HasColumnType(\"nvarchar(max)\");", context);
-        Assert.Contains("modelBuilder.Entity<ArrayHolder>().Property(e => e.Stamps).HasColumnType(\"nvarchar(max)\");", context);
+        Assert.True(context.IndexOf("modelBuilder.Entity<ArrayHolder>().PrimitiveCollection(e => e.Tags).HasColumnType(\"nvarchar(max)\");", StringComparison.Ordinal) > gate);
+        Assert.Contains("modelBuilder.Entity<ArrayHolderExt>().PrimitiveCollection(e => e.Tags).HasColumnType(\"nvarchar(max)\");", context);
+        Assert.Contains("modelBuilder.Entity<ArrayHolder>().PrimitiveCollection(e => e.Stamps).HasColumnType(\"nvarchar(max)\");", context);
         // The read type has no @internal property to configure.
-        Assert.Contains("modelBuilder.Entity<ArrayHolder>().Property(e => e.SecretCodes)", context);
-        Assert.DoesNotContain("modelBuilder.Entity<ArrayHolderExt>().Property(e => e.SecretCodes)", context);
+        Assert.Contains("modelBuilder.Entity<ArrayHolder>().PrimitiveCollection(e => e.SecretCodes)", context);
+        Assert.DoesNotContain("modelBuilder.Entity<ArrayHolderExt>().PrimitiveCollection(e => e.SecretCodes)", context);
         // No configuration names it — a configuration does not know its provider.
         Assert.DoesNotContain("nvarchar(max)", string.Concat(mapping.Configurations.Select(c => c.Source)));
         // A scalar column is left to convention, as before.
@@ -290,7 +290,10 @@ CREATE TABLE public.array_holder
         var (_, models) = LoadFixture();
         var mapping = ModelMappingRenderer.Render(models, "ArraysDbContext", "Arrays.Entities", postgresNaming: true);
 
-        Assert.Contains("builder.Property(x => x.Tags).HasColumnName(\"tags\");", mapping["ArrayHolder"]);
+        // A list is mapped as one: from EF Core 11 `Property` leaves it without an element type.
+        Assert.Contains("builder.PrimitiveCollection(x => x.Tags).HasColumnName(\"tags\");", mapping["ArrayHolder"]);
+        Assert.Contains("builder.PrimitiveCollection(x => x.Tags).HasColumnName(\"tags\");", mapping["ArrayHolderExt"]);
+        Assert.Contains("builder.Property(x => x.Title).HasColumnName(\"title\");", mapping["ArrayHolder"]);
         Assert.DoesNotContain("nvarchar(max)", string.Concat(mapping.Sources));
     }
 
@@ -385,7 +388,9 @@ CREATE TABLE public.array_holder
         Assert.Contains("public List<string> Labels { get; set; } = [];", entity);
         var mapping = ModelMappingRenderer.Render([], "Test", "TestDb", readViews: [view]);
         Assert.DoesNotContain("nvarchar(max)", mapping["Labels"]);
-        Assert.Contains("modelBuilder.Entity<Labels>().Property(e => e.Labels).HasColumnType(\"nvarchar(max)\");", Normalize(mapping.Context));
+        Assert.Contains("modelBuilder.Entity<Labels>().PrimitiveCollection(e => e.Labels).HasColumnType(\"nvarchar(max)\");", Normalize(mapping.Context));
+        var postgres = ModelMappingRenderer.Render([], "Test", "TestDb", readViews: [view], postgresNaming: true);
+        Assert.Contains("builder.PrimitiveCollection(x => x.Labels).HasColumnName(\"labels\");", postgres["Labels"]);
     }
 
     [Theory]

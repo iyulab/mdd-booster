@@ -264,12 +264,19 @@ public static class EntityConfigurationRenderer
             {
                 foreach (var column in view.Columns)
                 {
-                    body.Statement(name).Append(".Property(x => x.").Append(NameCasing.ToPascalCase(column.Name))
+                    body.Statement(name).Append(MappingCall(column.Field)).Append("(x => x.").Append(NameCasing.ToPascalCase(column.Name))
                       .Append(").HasColumnName(").Append(SourceLiteral.CSharpString(column.Name)).AppendLine(");");
                 }
             }
         }
     }
+
+    /// <summary>
+    /// The builder call that maps a field's property. A list is <c>PrimitiveCollection</c>: from EF Core 11 <c>Property</c>
+    /// maps it as one opaque value — no element type, so <c>Contains</c> over it does not translate and a list of enum
+    /// members is stored by number instead of by wire name. EF Core 8 to 10 read the two calls alike.
+    /// </summary>
+    public static string MappingCall(FieldNode field) => field.Array ? ".PrimitiveCollection" : ".Property";
 
     /// <summary>
     /// The list properties whose SQL Server column is JSON text — <c>NVARCHAR(MAX)</c>, the Sql target's DDL — as
@@ -482,7 +489,7 @@ public static class EntityConfigurationRenderer
             var column = readsTable && MddBooster.Core.Types.M3lPrimitives.IsRowVersion(field)
                 ? "xmin"
                 : field.Name;
-            var sb = body.Statement(entityType).Append(".Property(x => x.").Append(property)
+            var sb = body.Statement(entityType).Append(MappingCall(field)).Append("(x => x.").Append(property)
               .Append(").HasColumnName(").Append(SourceLiteral.CSharpString(column)).Append(')');
             if (string.Equals(field.Type, "json", StringComparison.Ordinal))
             {
@@ -507,7 +514,7 @@ public static class EntityConfigurationRenderer
         foreach (var field in derived)
         {
             var property = NameCasing.ToPascalCase(field.Name);
-            body.Statement(entityType).Append(".Property(x => x.").Append(property)
+            body.Statement(entityType).Append(MappingCall(field)).Append("(x => x.").Append(property)
               .Append(").HasColumnName(").Append(SourceLiteral.CSharpString(field.Name)).AppendLine(");");
         }
     }
