@@ -65,14 +65,35 @@ public sealed class PostgresSqlGenerator : IArtifactGenerator
         {
             throw new GeneratorRefusalException(GeneratorRefusalKind.Model, string.Join(Environment.NewLine, violations));
         }
+        try
+        {
+            Prepare(context);
+        }
+        catch (PostgresNamingException ex)
+        {
+            throw new GeneratorRefusalException(GeneratorRefusalKind.Model, ex.Message);
+        }
         PreScriptWriter.ResolvePlacement(context.WorkingDirectory, _options.PreScriptsPath, ResolveProjectRoot(context.WorkingDirectory));
     }
 
-    public void Generate(GeneratorContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        ExpressionRefusals.Refuse(context, SqlDialect.PostgreSql);
+    /// <summary>Everything the output is made of, decided and checked — what is left is to write it.</summary>
+    private sealed record Prepared(
+        IReadOnlyList<PostgresTableArtifact> Tables,
+        IReadOnlyList<ViewPlan> ViewPlans,
+        IReadOnlyDictionary<string, IReadOnlySet<string>> DerivedFieldsByModel,
+        IReadOnlyDictionary<string, string> TableNames,
+        IReadOnlyDictionary<string, ResolvedModel> ModelLookup,
+        Dictionary<string, string> FullViewNames,
+        Dictionary<string, string> UdViewNames,
+        Dictionary<string, string> StandaloneViewNames,
+        IReadOnlyList<string> Warnings);
 
+    /// <summary>
+    /// Renders the tables, plans the views and names everything, refusing what cannot be deployed. Writes and prints
+    /// nothing, so <see cref="Validate"/> asks exactly what <see cref="Generate"/> is about to do.
+    /// </summary>
+    private Prepared Prepare(GeneratorContext context)
+    {
         var schemaViolation = PostgresIdentifiers.Check(_options.Schema);
         if (schemaViolation is not null)
         {
@@ -85,6 +106,7 @@ public sealed class PostgresSqlGenerator : IArtifactGenerator
         var planner = new ViewPlanner();
 
         var violations = new List<string>();
+        var warnings = new List<string>();
 
         // 1. 테이블 — 위반은 모델 단위로 멈추지 않고 전부 수집한 뒤 한 번에 실패
         var tableArtifacts = new List<PostgresTableArtifact>();
@@ -99,7 +121,7 @@ public sealed class PostgresSqlGenerator : IArtifactGenerator
                     _options.PostgresVersion);
                 foreach (var warning in artifact.Warnings)
                 {
-                    Console.Error.WriteLine($"[sql-pg] 경고 ({model.Name}): {warning}");
+                    warnings.Add($"[sql-pg] 경고 ({model.Name}): {warning}");
                 }
                 tableArtifacts.Add(artifact);
             }
@@ -117,10 +139,8 @@ public sealed class PostgresSqlGenerator : IArtifactGenerator
         var cycle = FullViewCycleDetector.Detect(allPlans, derivedFieldsByModel, SqlDialect.PostgreSql);
         if (cycle != null)
         {
-            var path = string.Join(" -> ", cycle.Select(step =>
-                step.Via is null ? step.Model : $"{step.Model} (via {step.Via})"));
-            throw new InvalidOperationException(
-                $"순환 FullView 의존성 발견: {path}. 두 모델의 뷰가 서로를 참조하면 배포할 수 없다. " +
+            throw new GeneratorRefusalException(GeneratorRefusalKind.Model,
+                $"순환 FullView 의존성 발견: {FullViewCycleDetector.Describe(cycle)}. 두 모델의 뷰가 서로를 참조하면 배포할 수 없다. " +
                 "체이닝된 Lookup이 다른 모델의 파생(Lookup/Rollup/Computed) 컬럼을 거치는데, 그 대상 " +
                 "모델도 원 모델의 파생 컬럼을 Rollup으로 되읽을 때 발생한다. 파생 컬럼 대신 저장된 키를 " +
                 "따라 읽도록 바꾸거나(예: @lookup(order_id.customer_name) 대신 " +
@@ -184,6 +204,18 @@ public sealed class PostgresSqlGenerator : IArtifactGenerator
             throw new PostgresNamingException(violations);
         }
 
+        return new Prepared(tableArtifacts, renderablePlans, derivedFieldsByModel, tableNames, modelLookup,
+            fullViewNames, udViewNames, standaloneViewNames, warnings);
+    }
+
+    public void Generate(GeneratorContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ExpressionRefusals.Refuse(context, SqlDialect.PostgreSql);
+        var (tableArtifacts, renderablePlans, derivedFieldsByModel, tableNames, modelLookup,
+            fullViewNames, udViewNames, standaloneViewNames, warnings) = Prepare(context);
+        foreach (var warning in warnings) Console.Error.WriteLine(warning);
+
         // 3. 전부 통과했을 때만 산출물 갱신
         var projectRoot = ResolveProjectRoot(context.WorkingDirectory);
         var tablesGenDir = Path.Combine(projectRoot, "tables_gen");
@@ -217,7 +249,7 @@ public sealed class PostgresSqlGenerator : IArtifactGenerator
             }
         }
 
-        foreach (var view in standaloneViews.Where(v => !context.References.Contains(v)))
+        foreach (var view in context.Views.Where(v => !context.References.Contains(v)))
         {
             var sql = PostgresStandaloneViewRenderer.Render(
                 view, _options.Schema, tableNames, fullViewNames, standaloneViewNames, derivedFieldsByModel);

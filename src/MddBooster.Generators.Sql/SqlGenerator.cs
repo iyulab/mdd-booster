@@ -17,7 +17,7 @@ public sealed class SqlGenerator : IArtifactGenerator
     public string Name => "sql";
 
     /// <summary>
-    /// The delete-path gate (SQL Server error 1785), and — when the <c>.sqlproj</c> is to be patched —
+    /// The delete-path gate (SQL Server error 1785), views that would read each other, and — when the <c>.sqlproj</c> is to be patched —
     /// that there is exactly one to patch. Nothing is written.
     /// </summary>
     /// <remarks>
@@ -29,6 +29,7 @@ public sealed class SqlGenerator : IArtifactGenerator
         ArgumentNullException.ThrowIfNull(context);
         RefuseCascadePaths(context);
         ExpressionRefusals.Refuse(context, SqlDialect.SqlServer);
+        PlanViews(context);
         if (_options.EmitSqlProj)
             FindSqlProj(ResolveProjectRoot(context.WorkingDirectory));
         PreScriptWriter.ResolvePlacement(context.WorkingDirectory, _options.PreScriptsPath, ResolveProjectRoot(context.WorkingDirectory));
@@ -51,12 +52,42 @@ public sealed class SqlGenerator : IArtifactGenerator
         }
     }
 
+    /// <summary>
+    /// Plans every model's views, and refuses a set whose views would read each other. Two models can each redirect a
+    /// JOIN or subquery to the other's FullView for independently valid reasons and still add up to a cycle neither
+    /// one's own render step can see.
+    /// </summary>
+    /// <remarks>
+    /// The derived (Lookup/Rollup/Computed) column names are collected over all models first, so a Lookup/Rollup
+    /// elsewhere can tell whether the specific column it reads needs {Name}FullView or the base table suffices —
+    /// redirecting on "target merely has a FullView" instead can chain two models into a cycle (SQL72009).
+    /// </remarks>
+    private static (List<ViewPlan> Plans, IReadOnlyDictionary<string, IReadOnlySet<string>> DerivedFields) PlanViews(GeneratorContext context)
+    {
+        var plans = context.Models.Select(new ViewPlanner().Plan).ToList();
+        var derivedFieldsByModel = StandaloneViewSources.DerivedFieldsByModel(plans);
+        if (FullViewCycleDetector.Detect(plans, derivedFieldsByModel, SqlDialect.SqlServer) is { } cycle)
+        {
+            throw new GeneratorRefusalException(GeneratorRefusalKind.Model,
+                $"Circular FullView dependency detected: {FullViewCycleDetector.Describe(cycle)}. " +
+                "SQL Server cannot deploy views that reference each other (SQL72009). This happens " +
+                "when a chained Lookup passes through a derived (Lookup/Rollup/Computed) column on a " +
+                "model that also Rollups an aggregate sourced from a derived column back on the " +
+                "originating model. Break the cycle by reading the value through stored keys instead " +
+                "of through the derived column — e.g. @lookup(order_id.customer_id.name) in place of " +
+                "@lookup(order_id.customer_name): each hop of a multi-hop lookup joins a table, not a " +
+                "FullView — or by sourcing the Rollup's aggregated field from a raw column.");
+        }
+        return (plans, derivedFieldsByModel);
+    }
+
     public void Generate(GeneratorContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
 
         RefuseCascadePaths(context);
         ExpressionRefusals.Refuse(context, SqlDialect.SqlServer);
+        var (allPlans, derivedFieldsByModel) = PlanViews(context);
 
         var projectRoot = ResolveProjectRoot(context.WorkingDirectory);
         var tablesGenDir = Path.Combine(projectRoot, "dbo", "Tables_gen");
@@ -66,8 +97,6 @@ public sealed class SqlGenerator : IArtifactGenerator
         CleanSqlDir(viewsGenDir);
 
         var enumLookup = context.Enums.ToDictionary(e => e.Name, StringComparer.Ordinal);
-        var planner = new ViewPlanner();
-
         // 1. Tables
         var tableFileNames = new List<string>();
         foreach (var model in context.GeneratedModels)
@@ -79,33 +108,6 @@ public sealed class SqlGenerator : IArtifactGenerator
         }
 
         // 2. Views
-        // First pass: plan all models and collect each FullView model's own derived
-        // (Lookup/Rollup/Computed) column names, so a Lookup/Rollup elsewhere can tell
-        // whether the specific column it reads needs {Name}FullView or the base table
-        // suffices — redirecting on "target merely has a FullView" instead of "the exact
-        // column requested is derived" can chain two models into a cycle (SQL72009).
-        var allPlans = context.Models.Select(m => planner.Plan(m)).ToList();
-        var derivedFieldsByModel = StandaloneViewSources.DerivedFieldsByModel(allPlans);
-
-        // Fail the build, not the deployment: two models can each redirect a JOIN/subquery to
-        // the other's FullView for independently valid reasons and still add up to a cycle
-        // neither one's own render step can see on its own.
-        var cycle = FullViewCycleDetector.Detect(allPlans, derivedFieldsByModel, SqlDialect.SqlServer);
-        if (cycle != null)
-        {
-            var path = string.Join(" -> ", cycle.Select(step =>
-                step.Via is null ? step.Model : $"{step.Model} (via {step.Via})"));
-            throw new InvalidOperationException(
-                $"Circular FullView dependency detected: {path}. " +
-                "SQL Server cannot deploy views that reference each other (SQL72009). This happens " +
-                "when a chained Lookup passes through a derived (Lookup/Rollup/Computed) column on a " +
-                "model that also Rollups an aggregate sourced from a derived column back on the " +
-                "originating model. Break the cycle by reading the value through stored keys instead " +
-                "of through the derived column — e.g. @lookup(order_id.customer_id.name) in place of " +
-                "@lookup(order_id.customer_name): each hop of a multi-hop lookup joins a table, not a " +
-                "FullView — or by sourcing the Rollup's aggregated field from a raw column.");
-        }
-
         var viewFileNames = new List<string>();
 
         foreach (var plan in allPlans)

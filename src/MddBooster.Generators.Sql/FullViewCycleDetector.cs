@@ -54,6 +54,10 @@ public static class FullViewCycleDetector
         return null;
     }
 
+    /// <summary>The path as the refusal prints it: <c>Order -> OrderItem (via Order.SupplyTotal rollup) -> Order (via …)</c>.</summary>
+    public static string Describe(IReadOnlyList<FullViewCycleStep> cycle) =>
+        string.Join(" -> ", cycle.Select(step => step.Via is null ? step.Model : $"{step.Model} (via {step.Via})"));
+
     /// <summary>
     /// Pairs each hop after the first with the field/kind that created the edge into it, using
     /// the same (from, to) → description map <see cref="BuildEdges"/> recorded while building

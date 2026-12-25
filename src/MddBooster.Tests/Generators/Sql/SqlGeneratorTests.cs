@@ -67,7 +67,7 @@ public sealed class SqlGeneratorTests : IDisposable
             EmitRefreshScript = false,
         });
 
-        var ex = Assert.Throws<InvalidOperationException>(() => generator.Generate(context));
+        var ex = Assert.Throws<GeneratorRefusalException>(() => generator.Generate(context));
 
         Assert.Contains("Circular FullView dependency", ex.Message);
         Assert.Contains("Order", ex.Message);

@@ -92,8 +92,9 @@ public class PostgresDialectE2ETests
 
         try
         {
-            var ex = Assert.Throws<PostgresNamingException>(() => new BuildCommand().Run(mddDir));
-            Assert.Contains("Order", ex.Message);
+            using var err = new ConsoleErrorCapture(this);
+            Assert.Equal(3, new BuildCommand().Run(mddDir));
+            Assert.Contains("Order", err.Text);
         }
         finally { Cleanup(mddDir); }
     }
@@ -149,6 +150,53 @@ public class PostgresDialectE2ETests
             }
 
             Assert.Equal(before, Snapshot(dbDir, entitiesDir));
+        }
+        finally { Cleanup(mddDir); }
+    }
+
+    // Order and OrderItem read each other's FullView: a rollup over a computed column, and a lookup through a lookup.
+    private const string CyclicViews =
+        "# Namespace: X\n\n" +
+        "## Customer\n- id: identifier @pk @generated\n- name: string(50) @not_null\n\n" +
+        "## WorkOrder\n- id: identifier @pk @generated\n- customer_id: identifier @reference(Customer) @not_null\n\n" +
+        "### Lookup\n- customer_name: string @lookup(customer_id.name)\n\n" +
+        "### Rollup\n- supply_total: decimal(12,0) @rollup(WorkItem.order_id, sum(line_total))\n\n" +
+        "## WorkItem\n- id: identifier @pk @generated\n- order_id: identifier @reference(WorkOrder) @not_null\n\n" +
+        "### Lookup\n- customer_name: string @lookup(order_id.customer_name)\n\n" +
+        "### Computed\n- line_total: decimal(12,0) @computed(`0`)\n";
+
+    private const string ReservedName = "# Namespace: X\n\n## Order\n- id: identifier @pk @generated\n- title: string(50)\n";
+
+    /// <summary>
+    /// What the Sql target refuses it refuses before anything is replaced: its own last good files, and those of a
+    /// target that runs before it.
+    /// </summary>
+    [Theory]
+    [InlineData("tsql", CyclicViews, "WorkOrder.SupplyTotal rollup")]
+    [InlineData("postgres", CyclicViews, "WorkOrder.SupplyTotal rollup")]
+    [InlineData("postgres", ReservedName, "Order")]
+    public void A_model_the_Sql_target_refuses_leaves_every_targets_previous_output_in_place(string dialect, string refused, string named)
+    {
+        var (mddDir, dbDir) = Scaffold("sqlrefused", ChainModel);
+        var tsDir = Path.Combine(Path.GetDirectoryName(mddDir)!, "ts");
+        WriteConfig(mddDir,
+            "{ \"type\": \"TypeScript\", \"outputPath\": \"../ts\" }, " +
+            $"{{ \"type\": \"Sql\", \"dialect\": \"{dialect}\", \"projectPath\": \"../db\", \"emitSqlProj\": false }}");
+        try
+        {
+            Assert.Equal(0, new BuildCommand().Run(mddDir));
+            var before = Snapshot(dbDir, tsDir);
+            Assert.Contains(before.Keys, k => k.StartsWith(dbDir, StringComparison.Ordinal));
+            Assert.Contains(before.Keys, k => k.StartsWith(tsDir, StringComparison.Ordinal));
+
+            File.WriteAllText(Path.Combine(mddDir, "model.m3l.md"), refused);
+            using (var err = new ConsoleErrorCapture(this))
+            {
+                Assert.Equal(3, new BuildCommand().Run(mddDir));
+                Assert.Contains(named, err.Text);
+            }
+
+            Assert.Equal(before, Snapshot(dbDir, tsDir));
         }
         finally { Cleanup(mddDir); }
     }
@@ -288,9 +336,10 @@ public class PostgresDialectE2ETests
 
         try
         {
-            var ex = Assert.Throws<PostgresNamingException>(() => new BuildCommand().Run(mddDir));
-            Assert.Contains("UdView명", ex.Message);
-            Assert.Contains("63바이트", ex.Message);
+            using var err = new ConsoleErrorCapture(this);
+            Assert.Equal(3, new BuildCommand().Run(mddDir));
+            Assert.Contains("UdView명", err.Text);
+            Assert.Contains("63바이트", err.Text);
         }
         finally
         {

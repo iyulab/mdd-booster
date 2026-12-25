@@ -227,7 +227,7 @@ public sealed class MultiHopLookupTests : IDisposable
     [Fact]
     public void The_one_hop_path_through_a_derived_column_still_fails_as_a_cycle_and_names_a_way_out_that_builds()
     {
-        var ex = Assert.Throws<InvalidOperationException>(
+        var ex = Assert.Throws<GeneratorRefusalException>(
             () => Generate("- customer: string @lookup(order_id.customer_name)\n"));
         Assert.Contains("Circular FullView dependency", ex.Message);
         Assert.Contains("@lookup(order_id.customer_id.name)", ex.Message);
