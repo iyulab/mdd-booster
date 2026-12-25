@@ -118,6 +118,35 @@ public sealed class CheckConstraintBuildTests
         Assert.Equal(0, Build(model, "postgres").Exit);
     }
 
+    /// <summary>Inheritance brings fields: a rule on a parent's field comes along, one on its header does not — and the build says so.</summary>
+    [Fact]
+    public void A_rule_on_a_parents_header_is_named_where_the_child_does_not_hold_to_it()
+    {
+        const string model = """
+            # Namespace: X
+
+            ## Base @check("n > 0")
+            - id: identifier @pk @generated
+            - n: integer @check("n < 100")
+
+            ## Middle : Base @check("n > 0")
+
+            ## Child : Middle
+            - c: integer
+            """;
+        var (exit, output, files) = Build(model.Replace("n < 100\")", "n < 100\") @check(\"n <> 5\", name: \"ck_five\")"), "postgres");
+        Assert.Equal(3, exit);   // both Base's rules are named after n
+        Assert.Contains("MDD062", output);
+
+        (exit, output, files) = Build(model.Replace("@check(\"n > 0\")", "@check(\"n > 0\", name: \"ck_positive\")"), "postgres");
+        Assert.True(exit == 0, output);
+        Assert.Contains("CHECK (n < 100)", files["child.sql"]);
+        Assert.DoesNotContain("n > 0", files["child.sql"]);
+        Assert.Contains("n > 0", files["middle.sql"]);
+        Assert.Equal(2, output.Split("[MDD063]").Length - 1);      // Child, of Middle's rule and of Base's
+        Assert.DoesNotContain("'Middle' 의 테이블", output);       // it states the rule itself
+    }
+
     private static string Row(string check) => $$"""
         # Namespace: X
 

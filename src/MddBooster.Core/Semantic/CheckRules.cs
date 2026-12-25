@@ -29,10 +29,13 @@ public static class CheckRules
         foreach (var field in model.Fields)
             foreach (var attribute in field.Attributes.Where(IsCheck))
                 rules.Add(Read(attribute, field.Name, $"'{model.Name}.{field.Name}'", field.Loc));
-        foreach (var attribute in (model.Source.Attributes ?? []).Where(IsCheck))
-            rules.Add(Read(attribute, null, $"'{model.Name}'", model.Source.Loc));
+        rules.AddRange(OfHeader(model));
         return rules;
     }
+
+    /// <summary>The rules written on the model itself, which — unlike a field's — a model that inherits it does not take.</summary>
+    public static IEnumerable<CheckRule> OfHeader(ResolvedModel model) =>
+        (model.Source.Attributes ?? []).Where(IsCheck).Select(a => Read(a, null, $"'{model.Name}'", model.Source.Loc));
 
     private static bool IsCheck(FieldAttribute attribute) => attribute.Name.Equals("check", StringComparison.OrdinalIgnoreCase);
 

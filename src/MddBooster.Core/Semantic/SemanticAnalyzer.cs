@@ -78,6 +78,7 @@ public sealed class SemanticAnalyzer
         CheckGeneratedIndexNames(diagnostics);
         CheckUnreadIndexItems(diagnostics);
         CheckConstraintNames(diagnostics);
+        CheckRulesOfParents(diagnostics);
 
         return diagnostics;
     }
@@ -270,6 +271,34 @@ public sealed class SemanticAnalyzer
                         "`### Indexes` 에서 더 짧은 이름을 준다.",
                         at));
                 }
+            }
+        }
+    }
+
+    /// <summary>
+    /// <c>MDD063</c>: a model takes the fields of a parent model, and not the rules the parent's header states over them.
+    /// Inheritance brings fields, with what is written on them, and no declaration of the model itself (M3L §3.4) — so the
+    /// table of the child does not hold to such a <c>@check</c>, which is worth saying since the parent reads as if it did.
+    /// A child that states the same rule itself has nothing to be told.
+    /// </summary>
+    private void CheckRulesOfParents(List<SemanticDiagnostic> diagnostics)
+    {
+        foreach (var model in _models)
+        {
+            var own = CheckRules.OfHeader(model).Select(r => r.Expression).ToHashSet(StringComparer.Ordinal);
+            var seen = new HashSet<string>(StringComparer.Ordinal) { model.Name };
+            var parents = new Queue<string>(model.Source.Inherits ?? []);
+            while (parents.TryDequeue(out var name))
+            {
+                if (!seen.Add(name) || _models.FirstOrDefault(m => m.Name == name) is not { } parent) continue;
+                foreach (var grandparent in parent.Source.Inherits ?? []) parents.Enqueue(grandparent);
+                foreach (var rule in CheckRules.OfHeader(parent).Where(r => !own.Contains(r.Expression)))
+                    diagnostics.Add(new SemanticDiagnostic(
+                        "MDD063",
+                        $"'{model.Name}' 의 테이블에는 부모 '{parent.Name}' 의 머리에 적은 @check(\"{rule.Expression}\") 이 걸리지 않는다 — 상속은 필드와 " +
+                        "거기 적은 것만 가져온다. 자식도 지켜야 하는 규칙이면 부모의 필드에 적거나 자식의 머리에도 적는다.",
+                        model.Source.Loc,
+                        SemanticSeverity.Warning));
             }
         }
     }
