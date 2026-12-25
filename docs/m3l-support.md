@@ -1,8 +1,8 @@
 # M3L support in mdd-booster
 
 > **Specification:** the M3L language is defined upstream, in the `m3l` project. This generator pins
-> **`M3L.Native` 0.30.0**; the specification at that version is
-> [`docs/specification.md` @ 0.30.0](https://github.com/iyulab/m3l/blob/7eab925829df18038d9e174c36dec9ec352e0e5e/docs/specification.md).
+> **`M3L.Native` 0.31.0**; the specification at that version is
+> [`docs/specification.md` @ 0.31.0](https://github.com/iyulab/m3l/blob/bbd0200268df6d910841c2e4a056b43b302a33d5/docs/specification.md).
 > Section numbers below are that document's.
 
 This page answers the question a reader of the specification brings here: **where this generator
