@@ -92,6 +92,13 @@ internal static class ExpressionRefusals
                                    "열을 기본값 없이 내지 않고 멈춘다. 이식 가능한 식(M3L 명세 §10.7 — 리터럴 · today() · now() · generate_uuid() · " +
                                    "date_add …)으로 다시 쓰거나, 값을 애플리케이션이 채우게 기본값을 지워라.");
 
+        // MDD061: a rule the model states with @check that this dialect's table cannot hold itself to.
+        foreach (var model in context.GeneratedModels)
+            foreach (var rule in CheckRules.Of(model))
+                if (CheckConstraints.Refusal(rule, model, dialect) is { } refusal)
+                    violations.Add($"MDD061: {rule.Subject} @check — \"{rule.Expression}\" 은(는) {product} 의 CHECK 제약이 될 수 없다({refusal}). " +
+                                   "그 행의 저장 칸만 읽는 이식 가능한 조건식(M3L 명세 §10.7)으로 다시 쓰거나, 데이터베이스가 지킬 규칙이 아니면 지워라.");
+
         foreach (var view in context.GeneratedViews)
         {
             Check(view.WhereFor(dialect), declared: view.WhereRaw.Count > 0, $"view '{view.Name}' where", view.WhereRaw,

@@ -47,6 +47,8 @@ public static class PortableExpression
     private sealed record Leaf(Token Token) : Node;
     private sealed record Call(string Name, List<List<Node>> Args) : Node;
     private sealed record Group(List<List<Node>> Items) : Node;
+    /// <summary>A condition already written in the dialect (<see cref="Canonical(List{Node}, RenderContext)"/>).</summary>
+    private sealed record Written(string Sql) : Node;
 
     /// <summary>Translates <paramref name="expression"/> into <paramref name="dialect"/>.</summary>
     /// <param name="column">Spells a field reference (<c>name</c>, <c>Relation.field</c>, <c>$parent.field</c>) as a column.</param>
@@ -94,6 +96,7 @@ public static class PortableExpression
         if (stored && context.SqlServer && ComparesTemporalWithText(nodes, context))
             Note("a date or time compared with a text literal in a SQL Server stored column (the text is read as a date by the " +
                  "session's date format)");
+        if (context.SqlServer) NotePredicateValues(nodes, context);
         // A boolean field's predicate is selected through a CASE, whose WHEN is a condition.
         var sql = Render(nodes, context, condition || (booleanResult && IsPredicate(nodes)));
         if (unsupported.Count > 0) return new Result(null, unsupported);
@@ -108,6 +111,48 @@ public static class PortableExpression
                 : $"CONVERT(bit, {sql})";
         }
         return new Result(sql, unsupported);
+    }
+
+    /// <summary>
+    /// Translates <paramref name="expression"/> as the condition of a CHECK constraint: what every row of the table holds to.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// More is reported than <see cref="Translate"/> does: an expression that is not a condition (a database takes none for
+    /// a constraint), and one whose answer changes while the row does not — the database asks it when the row is written
+    /// and never again, so a row it accepted would come to break it, and a restore would refuse the row.
+    /// </para>
+    /// <para>
+    /// SQL Server keeps a constraint's condition parsed and hands it back in its own form, and a schema compare that reads
+    /// the text sees any other form as a change: the constraint is dropped and added on every deployment. Measured on SQL
+    /// Server 2022 over some hundred spellings, three come back in another shape — <c>IN</c> (an OR chain, last value
+    /// first), <c>BETWEEN</c> (two comparisons) and parentheses around the one comparison a <c>NOT</c> negates — so those
+    /// are written the way it keeps them. PostgreSQL keeps the condition as the model wrote it.
+    /// </para>
+    /// </remarks>
+    public static Result TranslateCheck(string expression, SqlDialect dialect, Func<string, string> column,
+        Func<string, string?>? fieldType = null, Func<string, string?>? outOfScope = null)
+    {
+        ArgumentNullException.ThrowIfNull(expression);
+        ArgumentNullException.ThrowIfNull(column);
+
+        var unsupported = new List<string>();
+        void Note(string what)
+        {
+            if (!unsupported.Contains(what)) unsupported.Add(what);
+        }
+
+        var tokens = Tokenize(expression, Note);
+        var position = 0;
+        var nodes = ParseSequence(tokens, ref position, Note);
+        if (position < tokens.Count) Note($"unbalanced '{tokens[position].Value}'");
+
+        var context = new RenderContext(dialect, column, Note, fieldType ?? (_ => null), outOfScope ?? (_ => null), Check: true);
+        if (context.SqlServer) NotePredicateValues(nodes, context);
+        // PostgreSQL's text is the author's, but it is read as a condition all the same: that is what names a part that is none.
+        var canonical = Canonical(nodes, context);
+        var sql = context.SqlServer ? canonical : Render(nodes, context, condition: true);
+        return unsupported.Count > 0 ? new Result(null, unsupported) : new Result(sql, unsupported);
     }
 
     /// <summary>
@@ -131,7 +176,7 @@ public static class PortableExpression
     }
 
     private sealed record RenderContext(SqlDialect Dialect, Func<string, string> Column, Action<string> Note, Func<string, string?> FieldType,
-        Func<string, string?> OutOfScope, bool Stored = false)
+        Func<string, string?> OutOfScope, bool Stored = false, bool Check = false)
     {
         public bool SqlServer => Dialect == SqlDialect.SqlServer;
     }
@@ -234,6 +279,17 @@ public static class PortableExpression
                 return null;
         }
     }
+
+    /// <summary>Why <paramref name="name"/> cannot stand in a CHECK constraint, or <c>null</c> when it can.</summary>
+    private static string? CheckRefusal(string name, Call call, RenderContext cx) => name switch
+    {
+        "today" or "now" or "generate_uuid" =>
+            $"{name}() in a check (the database checks a row when it is written — its value changes afterwards while the row does not)",
+        "year" or "month" or "day" or "date_add" or "date_diff"
+            when !cx.SqlServer && call.Args.Any(a => TypeOf(a, cx) is { } t && ZonedTypes.Contains(t)) =>
+            $"{name}() of a timestamp in a PostgreSQL check (it reads the session's time zone)",
+        _ => null,
+    };
 
     /// <summary>The M3L types that hold text — what <c>+</c> must not stand between (§10.7.2).</summary>
     private static readonly HashSet<string> TextTypes = new(StringComparer.Ordinal)
@@ -394,6 +450,174 @@ public static class PortableExpression
             if (t.Kind == Kind.Close) return items;
         }
     }
+
+    // ---- conditions ----
+
+    private abstract record Condition;
+    private sealed record Any(List<Condition> Of) : Condition;
+    private sealed record All(List<Condition> Of) : Condition;
+    private sealed record Not(Condition Of) : Condition;
+    private sealed record Single(List<Node> Nodes) : Condition;
+
+    /// <summary>
+    /// The condition <paramref name="nodes"/> state, written the way SQL Server keeps one (<see cref="TranslateCheck"/>):
+    /// <c>OR</c>, <c>AND</c>, <c>NOT</c> and single comparisons, with parentheses only where they group.
+    /// </summary>
+    private static string Canonical(List<Node> nodes, RenderContext cx) => Write(ReadCondition(nodes, cx), cx);
+
+    private static Condition ReadCondition(List<Node> nodes, RenderContext cx)
+    {
+        if (Split(nodes, "or") is { Count: > 1 } any) return Join(any.Select(n => ReadCondition(n, cx)), c => (c as Any)?.Of, of => new Any(of));
+        if (Split(nodes, "and") is { Count: > 1 } all) return Join(all.Select(n => ReadCondition(n, cx)), c => (c as All)?.Of, of => new All(of));
+        if (nodes.Count == 0)
+        {
+            cx.Note("a condition is missing");
+            return new Single(nodes);
+        }
+        if (IsWord(nodes[0], "not")) return Negate(ReadCondition(nodes[1..], cx));
+        if (nodes is [Group { Items: [var inner] }]) return ReadCondition(inner, cx);
+
+        var at = TopLevel(nodes, n => IsWord(n, "in") || IsWord(n, "between") || IsWord(n, "like"));
+        if (at is not { } k) return new Single(nodes);
+        var negated = k > 0 && IsWord(nodes[k - 1], "not");
+        var left = nodes[..(negated ? k - 1 : k)];
+        var right = nodes[(k + 1)..];
+        Condition read;
+        if (IsWord(nodes[k], "in") && right is [Group { Items: { Count: > 0 } items }])
+        {
+            // Last value first — the order SQL Server gives the list back in.
+            var equal = Enumerable.Reverse(items).Select(item => (Condition)new Single([.. left, Operator("="), .. item])).ToList();
+            read = equal is [var only] ? only : new Any(equal);
+        }
+        else if (IsWord(nodes[k], "between") && TopLevel(right, n => IsWord(n, "and")) is { } and)
+        {
+            read = new All([new Single([.. left, Operator(">="), .. right[..and]]), new Single([.. left, Operator("<="), .. right[(and + 1)..]])]);
+        }
+        else
+        {
+            read = new Single([.. left, nodes[k], .. right]);
+        }
+        return negated ? Negate(read) : read;
+    }
+
+    private static Condition Negate(Condition condition) => condition is Not not ? not.Of : new Not(condition);
+
+    // (a OR b) OR c is a OR b OR c: the parentheses group nothing.
+    private static Condition Join(IEnumerable<Condition> parts, Func<Condition, List<Condition>?> same, Func<List<Condition>, Condition> make)
+        => make(parts.SelectMany(p => same(p) ?? [p]).ToList());
+
+    private static string Write(Condition condition, RenderContext cx) => condition switch
+    {
+        Any any => string.Join(" OR ", any.Of.Select(c => c is All ? $"({Write(c, cx)})" : Write(c, cx))),
+        All all => string.Join(" AND ", all.Of.Select(c => c is Any ? $"({Write(c, cx)})" : Write(c, cx))),
+        Not not => "NOT " + (not.Of is Any or All ? $"({Write(not.Of, cx)})" : Write(not.Of, cx)),
+        Single single => WriteSingle(single.Nodes, cx),
+        _ => throw new InvalidOperationException(),
+    };
+
+    private static string WriteSingle(List<Node> nodes, RenderContext cx)
+    {
+        if (nodes.Count == 0) return string.Empty;
+        nodes = CanonicalCases(nodes, cx);
+        if (nodes is [Leaf { Token: { Kind: Kind.Name } word }] && word.Value.ToLowerInvariant() is "true" or "false")
+            return IsWord(nodes[0], "true") ? "1 = 1" : "1 = 0";
+        if (IsPredicate(nodes)) return Render(nodes, cx);
+        // What is left states no comparison, so it is a condition only as a boolean value.
+        if (nodes is [Leaf { Token: { Kind: Kind.Name } field }] && !Keywords.Contains(field.Value)
+            && cx.FieldType(field.Value) is { } type && type != "boolean")
+            cx.Note($"'{field.Value}' is not a condition (it is a {type} field)");
+        else if (nodes is not ([Leaf { Token.Kind: Kind.Name }] or [Call]) && !(IsWord(nodes[0], "case") && EndOf(nodes, 0) == nodes.Count - 1))
+            cx.Note($"{string.Join(' ', nodes.Select(Describe))} is not a condition (it compares nothing)");
+        return $"{Render(nodes, cx)} = 1";
+    }
+
+    /// <summary>The conditions inside — a <c>CASE</c>'s, wherever it stands — written the same way.</summary>
+    private static List<Node> CanonicalCases(List<Node> nodes, RenderContext cx)
+    {
+        var values = ValueWhens(nodes);
+        var result = new List<Node>();
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            result.Add(nodes[i] switch
+            {
+                Call call => call with { Args = call.Args.Select(a => CanonicalCases(a, cx)).ToList() },
+                Group group => group with { Items = group.Items.Select(a => CanonicalCases(a, cx)).ToList() },
+                var other => other,
+            });
+            if (!IsWord(nodes[i], "when") || values.Contains(i)) continue;
+            var depth = 0;
+            var then = i + 1;
+            for (; then < nodes.Count; then++)
+            {
+                if (IsWord(nodes[then], "case")) depth++;
+                else if (IsWord(nodes[then], "end")) depth--;
+                else if (depth == 0 && IsWord(nodes[then], "then")) break;
+            }
+            result.Add(new Written(Canonical(nodes[(i + 1)..then], cx)));
+            i = then - 1;
+        }
+        return result;
+    }
+
+    /// <summary>The runs between <paramref name="word"/> at this level: not inside a <c>CASE</c>, and not a <c>BETWEEN</c>'s <c>AND</c>.</summary>
+    private static List<List<Node>> Split(List<Node> nodes, string word)
+    {
+        var range = RangeAnds(nodes);
+        var parts = new List<List<Node>>();
+        var (depth, start) = (0, 0);
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            if (IsWord(nodes[i], "case")) depth++;
+            else if (IsWord(nodes[i], "end")) depth--;
+            else if (depth == 0 && IsWord(nodes[i], word) && !range.Contains(i))
+            {
+                parts.Add(nodes[start..i]);
+                start = i + 1;
+            }
+        }
+        parts.Add(nodes[start..]);
+        return parts;
+    }
+
+    /// <summary>
+    /// Names a <c>CASE</c> that yields a comparison (<c>THEN qty &gt; 0</c>): SQL Server's <c>CASE</c> yields a value, and it has
+    /// no value for a condition, so the text would be refused where it is deployed.
+    /// </summary>
+    private static void NotePredicateValues(List<Node> nodes, RenderContext cx)
+    {
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            foreach (var part in nodes[i] switch { Call call => call.Args, Group group => group.Items, _ => [] })
+                NotePredicateValues(part, cx);
+            if (!IsWord(nodes[i], "then") && !IsWord(nodes[i], "else")) continue;
+            var (depth, end) = (0, i + 1);
+            for (; end < nodes.Count; end++)
+            {
+                if (depth == 0 && (IsWord(nodes[end], "when") || IsWord(nodes[end], "else") || IsWord(nodes[end], "end"))) break;
+                if (IsWord(nodes[end], "case")) depth++;
+                else if (IsWord(nodes[end], "end")) depth--;
+            }
+            if (IsPredicate(nodes[(i + 1)..end]))
+                cx.Note("a comparison as the value of a CASE on SQL Server (write it as a condition: CASE WHEN … THEN true ELSE false END)");
+        }
+    }
+
+    private static int? TopLevel(List<Node> nodes, Func<Node, bool> match)
+    {
+        var depth = 0;
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            if (IsWord(nodes[i], "case")) depth++;
+            else if (IsWord(nodes[i], "end")) depth--;
+            else if (depth == 0 && match(nodes[i])) return i;
+        }
+        return null;
+    }
+
+    private static bool IsWord(Node node, string word) =>
+        node is Leaf { Token: { Kind: Kind.Name } t } && t.Value.Equals(word, StringComparison.OrdinalIgnoreCase);
+
+    private static Leaf Operator(string value) => new(new Token(Kind.Operator, value));
 
     // ---- rendering ----
 
@@ -559,6 +783,7 @@ public static class PortableExpression
         Leaf leaf => RenderLeaf(leaf.Token, cx),
         Group group => RenderGroup(group, cx),
         Call call => RenderCall(call, cx),
+        Written written => written.Sql,
         _ => throw new InvalidOperationException(),
     };
 
@@ -593,6 +818,7 @@ public static class PortableExpression
         // Named before its arguments, so what is unsupported reads in the order it is written.
         if (!Functions.Contains(name)) cx.Note($"function {call.Name}()");
         else if (cx.Stored && StoredRefusal(name, call, cx) is { } refusal) cx.Note(refusal);
+        else if (cx.Check && CheckRefusal(name, call, cx) is { } changing) cx.Note(changing);
         if (call.Args.Any(a => a.Count == 0)) cx.Note($"empty argument in {name}()");
         var args = call.Args.Select(a => Render(a, cx)).ToList();
         string Same(string sqlServer) => $"{(cx.SqlServer ? sqlServer : name)}({string.Join(", ", args)})";

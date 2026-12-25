@@ -131,6 +131,10 @@ public static class TableRenderer
                 $"CONSTRAINT [{GeneratedObjectNames.For(false, GeneratedObjectNames.Kind.Check, model.Name, column)}] CHECK (ISJSON([{column}]) = 1)");
         }
 
+        // The rules the model states itself (@check).
+        inlineConstraints.AddRange(CheckConstraints.Of(model, SqlDialect.SqlServer, model.Name)
+            .Select(c => $"CONSTRAINT [{c.Name}] CHECK ({c.Condition})"));
+
         var bodyLines = new List<string>(columnLines.Count + inlineConstraints.Count);
         bodyLines.AddRange(columnLines);
         bodyLines.AddRange(inlineConstraints);

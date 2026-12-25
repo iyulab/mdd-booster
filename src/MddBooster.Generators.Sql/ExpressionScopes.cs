@@ -1,6 +1,7 @@
 using M3L.Native;
 using MddBooster.Core.Generation;
 using MddBooster.Core.Semantic;
+using MddBooster.Core.Types;
 
 namespace MddBooster.Generators.Sql;
 
@@ -37,6 +38,24 @@ internal static class ExpressionScopes
         if (field.Computed is not null && index >= IndexOf(model, computed.Name))
             return Resolved.Not($"'{name}' is computed after '{computed.Name}' (a computed field reads the ones before it)");
         return Resolved.To(field);
+    };
+
+    /// <summary>
+    /// A <c>@check</c> reads the row the table holds: its stored fields and its stored computed ones, by name — a field kept
+    /// off the read surface too, since the table has its column.
+    /// </summary>
+    internal static Func<string, Resolved> TableRow(ResolvedModel model) => name =>
+    {
+        if (name.Contains('.') || name.StartsWith('$'))
+            return Resolved.Not($"'{name}' (a check reads its own row's fields, by name)");
+        if (Field(model, name) is not { } field) return Resolved.Not($"'{name}' is not a field of {model.Name}");
+        if (!BaseColumns.TableFields(model).Contains(field))
+            return Resolved.Not($"'{name}' (a check reads what the table stores — '{name}' is a {field.Kind.ToString().ToLowerInvariant()} field, computed when it is read)");
+        if (field.Array)
+            return Resolved.Not($"'{name}' (a list — SQL Server stores its JSON text and PostgreSQL an array, so no condition means the same on both)");
+        return M3lPrimitives.IsRowVersion(field)
+            ? Resolved.Not($"'{name}' (a row version is the database's, and changes with every write)")
+            : Resolved.To(field);
     };
 
     /// <summary>

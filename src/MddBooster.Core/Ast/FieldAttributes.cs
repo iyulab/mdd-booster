@@ -265,7 +265,6 @@ public static class FieldAttributes
     /// </summary>
     public static readonly IReadOnlyDictionary<string, string> UnreadOnFields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
-        ["check"] = "CHECK 제약이 만들어지지 않는다",
         ["required"] = "빈 값을 막지 않는다 (null 을 막는 것은 형의 '?' 유무다)",
         ["description"] = "설명으로 읽지 않는다 (따옴표 설명이나 '>' 로 적는다)",
         ["on_update"] = "외래 키에 갱신 동작이 붙지 않는다",
@@ -280,7 +279,6 @@ public static class FieldAttributes
     /// <summary><see cref="UnreadOnFields"/> 의 모델 · 뷰 머리 쪽.</summary>
     public static readonly IReadOnlyDictionary<string, string> UnreadOnModels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
-        ["check"] = "CHECK 제약이 만들어지지 않는다",
         ["ledger"] = "수정과 삭제를 막지 않는다",
         ["behavior"] = "아무 동작도 만들어지지 않는다",
         ["public"] = "공개 범위를 바꾸지 않는다",

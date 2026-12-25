@@ -6,7 +6,8 @@
 # For each model (the sample, and model.m3l.md here, which uses more of the language):
 #   1. every generated file applies to an empty database;
 #   2. every view reads;
-#   3. the rename scripts do nothing to that database, and keep the rows of one that has the former names.
+#   3. a row that breaks a @check is refused;
+#   4. the rename scripts do nothing to that database, and keep the rows of one that has the former names.
 #
 # Needs docker and the .NET SDK. Starts a container of its own and removes it; no port is published. The files are
 # applied in whatever order succeeds (each may need another first), because the order is the schema tool's business.
@@ -115,6 +116,17 @@ create fresh
 run_pre fresh "$work/model/pre"          # on an empty database there is nothing to rename
 apply fresh "$work/model/db"; read_views fresh
 run_pre fresh "$work/model/pre"          # nor on one that has the new names already
+
+# The rules the model states (@check): a row that breaks one is refused by name, and one whose rule reads a null is not.
+if [ "$engine" = postgres ]; then
+  table=$schema.customer; columns="code, name, region"; rule=ck_customer_region
+else
+  table=$schema.Customer; columns="Code, Name, Region"; rule=CK_Customer_Region
+fi
+run fresh <<< "INSERT INTO $table ($columns) VALUES ('1', 'n', 'north'), ('2', 'n', NULL);" > "$work/out" || { cat "$work/out" >&2; fail "a row that keeps the rules is refused"; }
+if run fresh <<< "INSERT INTO $table ($columns) VALUES ('3', 'n', 'none');" > "$work/out"; then fail "a row that breaks $rule is stored"; fi
+grep -q "$rule" "$work/out" || { cat "$work/out" >&2; fail "the refusal does not name $rule"; }
+echo "  a row that breaks a rule is refused"
 
 echo " a database with the former names"
 create former; apply former "$work/before/db"

@@ -68,7 +68,7 @@ public static class AstAccounting
             unconsumed.AddRange(sections.Custom.Keys.Select(k => $"{model.Name}: ### {k}"));
         }
 
-        // Attributes the language defines and no target reads: whoever writes @check expects the database to hold it.
+        // Attributes the language defines and no target reads: whoever writes one expects something of it.
         // A field taken from an interface is reported once, where it is written.
         var named = new HashSet<(string?, int, int, string)>();
         foreach (var owner in ast.Interfaces.Concat(ast.Models))

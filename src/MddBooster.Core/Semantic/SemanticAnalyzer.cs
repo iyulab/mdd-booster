@@ -77,6 +77,7 @@ public sealed class SemanticAnalyzer
         CheckDeclaredIndexNames(diagnostics);
         CheckGeneratedIndexNames(diagnostics);
         CheckUnreadIndexItems(diagnostics);
+        CheckConstraintNames(diagnostics);
 
         return diagnostics;
     }
@@ -268,6 +269,59 @@ public sealed class SemanticAnalyzer
                         $"'{first.Owner}' ({string.Join(", ", first.Columns)}) 의 생성 인덱스 이름 \"{first.Name}\" 은(는) {limit} — " +
                         "`### Indexes` 에서 더 짧은 이름을 준다.",
                         at));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// <c>MDD062</c>: the name of a <c>@check</c>'s constraint — declared (<c>name: "…"</c>) or derived from the fields, as an
+    /// index's is — that the database cannot take: not a plain identifier, longer than the dialect holds, or already the
+    /// name of another object. SQL Server's constraint names are unique across the schema (a rule named in an interface
+    /// comes to every model that takes it), PostgreSQL's within the table. Nothing is numbered or cut here: the message
+    /// asks for a name.
+    /// </summary>
+    /// <remarks>
+    /// The column of an enum or a list field may have a CHECK of its own under the derived name (a target's option decides),
+    /// so an unnamed rule on such a field is asked for a name whatever the option says: the model reads the same in every build.
+    /// </remarks>
+    private void CheckConstraintNames(List<SemanticDiagnostic> diagnostics)
+    {
+        foreach (var dialect in _dialects)
+        {
+            var postgres = dialect == SqlDialect.PostgreSql;
+            string Derived(ResolvedModel model, IReadOnlyList<string> fields) => postgres
+                ? Naming.GeneratedObjectNames.For(true, Naming.GeneratedObjectNames.Kind.Check, Naming.PostgresIdentifiers.ToSnakeCase(model.Name), fields)
+                : Naming.GeneratedObjectNames.For(false, Naming.GeneratedObjectNames.Kind.Check, model.Name, fields.Select(Naming.NameCasing.ToPascalCase));
+
+            var taken = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var model in _models)
+            {
+                if (postgres) taken.Clear();
+                foreach (var (name, owner, columns) in GeneratedIndexNames(dialect).Where(n => !postgres || n.Owner == model.Name))
+                    taken.TryAdd(name, $"'{owner}' ({string.Join(", ", columns)}) 의 인덱스");
+                foreach (var named in _models.Where(m => !postgres || m == model))
+                    foreach (var entry in SectionIndexParser.Parse(named).Where(e => e.Name is not null))
+                        taken.TryAdd(entry.Name!, $"'{named.Name}' 의 인덱스");
+                foreach (var field in model.Fields.Where(f => f.Kind == FieldKind.Stored && (f.Array || f.Type is not null && _enumNames.Contains(f.Type))))
+                    taken.TryAdd(Derived(model, [field.Name]), $"'{model.Name}.{field.Name}' 의 값 목록 · 배열 제약");
+
+                foreach (var rule in CheckRules.Of(model))
+                {
+                    if (rule.Problem is not null) continue;   // MDD061 says it
+                    var name = rule.Name ?? Derived(model, rule.Columns);
+                    var why = !PlainIdentifier.IsMatch(name) ? "영문자·숫자·밑줄만, 숫자로 시작하지 않게 적는다"
+                        : rule.Name is not null && postgres && Naming.PostgresIdentifiers.Check(name) is { } violation ? violation
+                        : Limit(dialect, name) is { } limit ? limit
+                        : taken.TryGetValue(name, out var first) ? $"{first}이(가) 이미 쓰는 이름이다"
+                        : null;
+                    taken.TryAdd(name, $"{rule.Subject} 의 @check");
+                    if (why is null) continue;
+                    diagnostics.Add(new SemanticDiagnostic(
+                        "MDD062",
+                        $"{dialect.PlatformName()}: {rule.Subject} @check 의 제약 이름 \"{name}\" 을(를) 쓸 수 없다 — {why}. " +
+                        (rule.Name is null ? "`name: \"…\"` 으로 이름을 준다." : "다른 이름을 주거나, 이름을 지워 모델과 칸에서 짓게 한다."),
+                        rule.Loc));
                 }
             }
         }

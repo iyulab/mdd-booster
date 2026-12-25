@@ -28,7 +28,6 @@ without it produce the same files. The build names each one it finds, with what 
 
 | Attribute | The specification defines it for | Where the same intent does reach the output |
 |---|---|---|
-| `@check` (field, model) | a CHECK constraint | nowhere; `@min` · `@max` reach the API's validation, not the database |
 | `@required` | a value that is neither null nor empty | the type: without `?` the column and the API refuse null. An empty string passes |
 | `@description` | a description | the quoted description or the `>` line under the field |
 | `@on_update` on a reference | the action when the referenced key changes | nowhere; generated keys do not change. `@on_update(now())` on `updated_at` is not reported — the runtime stamps that field |

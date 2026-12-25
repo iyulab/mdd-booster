@@ -178,6 +178,10 @@ public static class PostgresTableRenderer
                 $"CHECK ({string.Join(" AND ", parts)})"));
         }
 
+        // The rules the model states itself (@check).
+        constraints.AddRange(CheckConstraints.Of(model, SqlDialect.PostgreSql, tableName)
+            .Select(c => (c.Name, $"CHECK ({c.Condition})")));
+
         // 제약명 게이트 — 테이블명·컬럼명이 각각 통과해도 조합(fk_{t}_{c})은 63바이트를
         // 넘을 수 있고, PG는 NOTICE만 내고 조용히 절단한다. 절단 대신 오류.
         // 인덱스명도 같은 네임스페이스를 쓰므로 같은 게이트를 통과해야 한다 — 다중 컬럼

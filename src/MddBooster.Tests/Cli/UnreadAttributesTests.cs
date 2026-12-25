@@ -29,7 +29,6 @@ public class UnreadAttributesTests
 
     public static TheoryData<string, string> OnFields => new()
     {
-        { "check", "@check(\"code <> ''\")" },
         { "required", "@required" },
         { "description", "@description(\"A code\")" },
         { "on_update", "@on_update(cascade)" },
@@ -43,7 +42,6 @@ public class UnreadAttributesTests
 
     public static TheoryData<string, string> OnModels => new()
     {
-        { "check", "@check(\"code <> ''\")" },
         { "ledger", "@ledger" },
         { "behavior", "@behavior(created, notify)" },
         { "public", "@public" },

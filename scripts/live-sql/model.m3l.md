@@ -13,7 +13,7 @@
 - id: identifier @pk @generated
 - code: string(20) @not_null @unique
 - name: string(100) @not_null "Display name"
-- region: string(20)?
+- region: string(20)? @check("region NOT IN ('none', 'unknown') AND length(region) > 1")
 - credit: decimal(12,2) = 0
 - active: boolean = true
 - deleted_at: timestamp?
@@ -22,14 +22,14 @@
 - ticket_count: integer @rollup(Ticket.customer_id, count)
 - open_count: integer @rollup(Ticket.customer_id, count, where: "state != 'done'")
 
-## Ticket : Timestampable @renamed_from(Issue)
+## Ticket : Timestampable @renamed_from(Issue) @check("state <> 'done' OR hours > 0", name: "ck_ticket_done_hours")
 - id: identifier @pk @generated
 - customer_id: identifier @reference(Customer) @not_null
 - parent_id: identifier? @reference(Ticket)!
 - subject: string(200) @not_null @renamed_from(title)
 - state: TicketState = "open" @index
 - due_on: date?
-- hours: decimal(8,2) = 0
+- hours: decimal(8,2) = 0 @check("hours BETWEEN 0 AND 1000")
 - rate: decimal(12,2) = 0
 - body: text?
 
