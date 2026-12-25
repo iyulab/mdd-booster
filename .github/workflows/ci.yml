@@ -52,3 +52,33 @@ jobs:
 
       - name: Test
         run: dotnet test MddBooster.slnx -c Release --no-build
+
+  # The generated SQL on the engines it is for: applied to an empty database, every view read, the rename scripts run
+  # against a database with the former names. The unit tests compare text and cannot show that an engine takes it.
+  live-sql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: postgres
+            image: postgres:15-alpine
+          - engine: postgres
+            image: postgres:18-alpine
+          - engine: sqlserver
+            image: mcr.microsoft.com/mssql/server:2022-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json  # the SDK
+          dotnet-version: 10.0.x  # the runtime net10.0 tools run on
+
+      - name: Build the CLI
+        run: dotnet build src/MddBooster.Cli -c Release
+
+      - name: Apply the generated SQL to ${{ matrix.image }}
+        run: bash scripts/live-sql/run.sh ${{ matrix.engine }} ${{ matrix.image }}

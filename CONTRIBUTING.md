@@ -41,6 +41,7 @@
 dotnet build MddBooster.slnx
 dotnet test                                          # MddBooster.Tests
 dotnet test --filter "FullyQualifiedName~<Name>"     # 테스트 하나만
+bash scripts/live-sql/run.sh postgres                # 생성 SQL 을 실제 엔진에 적용한다(docker 필요) — sqlserver 도 같다
 dotnet run --project src/MddBooster.Cli -- build <mdd.json 이 있는 디렉터리>
 dotnet run --project src/MddBooster.Cli -- build ./samples   # 바로 돌려볼 수 있는 예시
 ```
