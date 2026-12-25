@@ -27,10 +27,11 @@
 - customer_id: identifier @reference(Customer) @not_null
 - parent_id: identifier? @reference(Ticket)!
 - subject: string(200) @not_null @renamed_from(title)
-- state: TicketState = "open" @index
+- state: TicketState = "open" @index @renamed_from(phase)
+- serial_no: string(20)? @unique @renamed_from(serial)
 - due_on: date?
-- hours: decimal(8,2) = 0 @check("hours BETWEEN 0 AND 1000")
-- rate: decimal(12,2) = 0
+- hours: decimal(8,2) = 0 @renamed_from(worked) @check("hours BETWEEN 0 AND 1000")
+- rate: decimal(12,2) = 0 @renamed_from(price)
 - body: text?
 
 ### Lookup

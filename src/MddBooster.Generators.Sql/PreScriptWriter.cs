@@ -136,6 +136,7 @@ public sealed class PreScriptWriter(SqlDialect dialect, string schema, Func<stri
             sb.Append($"IF COL_LENGTH(N'{Escape(table)}', N'{Escape(oldColumn)}') IS NOT NULL AND COL_LENGTH(N'{Escape(table)}', N'{Escape(newColumn)}') IS NULL\n")
               .Append("BEGIN\n");
             AppendDropSchemaBoundViews(sb, table);
+            AppendDropBoundToColumn(sb, table, oldColumn);
             sb.Append($"    EXEC sp_rename N'{Escape($"{table}.[{oldColumn}]")}', N'{Escape(newColumn)}', N'COLUMN';\n")
               .Append("END\n");
         }
@@ -166,6 +167,37 @@ public sealed class PreScriptWriter(SqlDialect dialect, string schema, Func<stri
           .Append("FROM sys.sql_expression_dependencies d JOIN sys.views w ON w.object_id = d.referencing_id ")
           .Append($"WHERE d.referenced_id = OBJECT_ID(N'{Escape(table)}') AND d.is_schema_bound_reference = 1) v);\n")
           .Append("    IF @bound IS NOT NULL EXEC sys.sp_executesql @bound;\n");
+    }
+
+    /// <summary>
+    /// SQL Server also refuses to rename a column its own table's CHECK constraints, computed columns or filtered
+    /// indexes read (Msg 15336 · 5074). None of them holds data, so they are dropped first, inside the rename's
+    /// guard, and the declarative stage creates them again under the new name. An index on such a computed column goes
+    /// with it; anything else that depends on one stops the script with SQL Server's own message.
+    /// </summary>
+    private static void AppendDropBoundToColumn(StringBuilder sb, string table, string column)
+    {
+        var t = $"OBJECT_ID(N'{Escape(table)}')";
+        const string reads = "d.referenced_id = @table AND d.referenced_minor_id";
+        sb.Append($"""
+                DECLARE @table int = {t}, @drop nvarchar(max) = N'';
+                DECLARE @column int = COLUMNPROPERTY(@table, N'{Escape(column)}', 'ColumnId');
+                DECLARE @computed TABLE (id int PRIMARY KEY);
+                INSERT INTO @computed SELECT DISTINCT d.referencing_minor_id FROM sys.sql_expression_dependencies d
+                    WHERE d.referencing_class = 1 AND d.referencing_id = @table AND d.referencing_minor_id > 0 AND {reads} = @column;
+                SELECT @drop += N'ALTER TABLE {Escape(table)} DROP CONSTRAINT ' + QUOTENAME(c.name) + N';' FROM sys.check_constraints c
+                    WHERE c.parent_object_id = @table AND EXISTS (SELECT 1 FROM sys.sql_expression_dependencies d
+                        WHERE d.referencing_id = c.object_id AND {reads} IN (SELECT @column UNION ALL SELECT id FROM @computed));
+                SELECT @drop += N'DROP INDEX ' + QUOTENAME(i.name) + N' ON {Escape(table)};' FROM sys.indexes i
+                    WHERE i.object_id = @table AND i.is_primary_key = 0 AND i.is_unique_constraint = 0 AND (
+                        EXISTS (SELECT 1 FROM sys.sql_expression_dependencies d
+                            WHERE d.referencing_class = 7 AND d.referencing_id = @table AND d.referencing_minor_id = i.index_id AND {reads} = @column)
+                        OR EXISTS (SELECT 1 FROM sys.index_columns k JOIN @computed x ON x.id = k.column_id
+                            WHERE k.object_id = @table AND k.index_id = i.index_id));
+                SELECT @drop += N'ALTER TABLE {Escape(table)} DROP COLUMN ' + QUOTENAME(COL_NAME(@table, id)) + N';' FROM @computed;
+                IF @drop <> N'' EXEC sys.sp_executesql @drop;
+
+            """.ReplaceLineEndings("\n"));
     }
 
     private string RenderPostgres(RenameSteps.Step step)

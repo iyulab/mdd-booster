@@ -186,6 +186,22 @@ public sealed class PreScriptWriterTests : IDisposable
         Assert.DoesNotContain("DROP VIEW", pg.Render(steps[0]));
     }
 
+    /// <summary>
+    /// SQL Server refuses to rename a column its table's CHECK constraints, computed columns or filtered indexes read. What
+    /// the statements do is run on a server by <c>scripts/live-sql</c>; here, that they come before the rename and only for a column.
+    /// </summary>
+    [Fact]
+    public void A_sql_server_column_rename_first_drops_what_reads_the_column()
+    {
+        var steps = RenameSteps.Of(Load(Model));
+        var ts = new PreScriptWriter(SqlDialect.SqlServer, "dbo", n => n);
+
+        var column = ts.Render(steps[2]);
+        Assert.InRange(column.IndexOf("IF @drop <> N'' EXEC sys.sp_executesql @drop;", StringComparison.Ordinal),
+            column.IndexOf("BEGIN", StringComparison.Ordinal), column.IndexOf("EXEC sp_rename", StringComparison.Ordinal));
+        Assert.DoesNotContain("@drop", ts.Render(steps[0]));
+    }
+
     [Fact]
     public void A_model_without_renames_has_no_steps()
         => Assert.Empty(RenameSteps.Of(Load("## Plain\n- id: identifier @pk\n- name: string(10)\n")));
