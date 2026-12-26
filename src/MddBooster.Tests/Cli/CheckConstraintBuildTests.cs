@@ -83,6 +83,66 @@ public sealed class CheckConstraintBuildTests
         Assert.Empty(files);
     }
 
+    /// <summary>Measured on SQL Server 2022: any other spelling reads as a change of the constraint on every deployment.</summary>
+    [Theory]
+    [InlineData("qty <= 2147483647", "[Qty] <= 2147483647")]
+    [InlineData("qty <= 2147483648", "[Qty] <= 2147483648.")]
+    [InlineData("qty >= -2147483648", "[Qty] >= -2147483648")]
+    [InlineData("qty >= -9000000000", "[Qty] >= -9000000000.")]
+    [InlineData("qty <= 007 AND qty <> 000", "[Qty] <= 7 AND [Qty] <> 0")]
+    [InlineData("qty > 0.50", "[Qty] > 0.50")]
+    public void A_number_is_written_as_SQL_Server_keeps_it(string check, string kept)
+    {
+        var files = Build(Row($"@check(\"{check}\")")).Files;
+        Assert.Contains($"CONSTRAINT [CK_Row_Qty] CHECK ({kept})", files["Row.sql"]);
+        Assert.Contains($"CONSTRAINT ck_row_qty CHECK ({check})", files["row.sql"]);
+    }
+
+    /// <summary>The API holds a write to <c>@min</c> and <c>@max</c>; a row that comes another way is held to them by the table.</summary>
+    [Fact]
+    public void The_bounds_of_a_numeric_field_are_a_constraint()
+    {
+        const string model = """
+            # Namespace: X
+
+            ## Measured ::interface
+            - ratio: double? @min(-0.5)
+
+            ## Item : Measured
+            - id: identifier @pk @generated
+            - qty: integer @min(1) @max(9999) @check("qty <> 13")
+            - total: long @max(9000000000)
+            - rate: decimal(5,2) = 0 @min(0) @max(99.95)
+            - code: string(20) @min(3)
+            - doubled: integer @computed("qty * 2") @persisted @max(5)
+            """;
+        var (exit, output, files) = Build(model);
+        Assert.True(exit == 0, output);
+
+        var sqlServer = files["Item.sql"];
+        Assert.Contains("CONSTRAINT [CK_Item_Qty_Range] CHECK ([Qty] >= 1 AND [Qty] <= 9999)", sqlServer);
+        Assert.Contains("CONSTRAINT [CK_Item_Qty] CHECK ([Qty] <> 13)", sqlServer);   // the rule beside it keeps its name
+        Assert.Contains("CONSTRAINT [CK_Item_Rate_Range] CHECK ([Rate] >= 0 AND [Rate] <= 99.95)", sqlServer);
+        Assert.Contains("CONSTRAINT [CK_Item_Ratio_Range] CHECK (", sqlServer);
+
+        var postgres = files["item.sql"];
+        Assert.Contains("CONSTRAINT ck_item_qty_range CHECK (qty >= 1 AND qty <= 9999)", postgres);
+        Assert.Contains("CONSTRAINT ck_item_total_range CHECK (total <= 9000000000)", postgres);
+        Assert.Contains("CONSTRAINT ck_item_ratio_range CHECK (ratio >= ", postgres);
+        Assert.DoesNotContain("code_range", postgres);      // not a number
+        Assert.DoesNotContain("doubled_range", postgres);   // a derived value: what it is made of has the bounds
+    }
+
+    [Fact]
+    public void A_bound_whose_constraint_name_is_too_long_says_what_to_write_instead()
+    {
+        var name = "quantity_" + new string('q', 45);
+        var (exit, output, _) = Build($"# Namespace: X\n\n## Item\n- id: identifier @pk @generated\n- {name}: integer @min(0)\n", "postgres");
+        Assert.Equal(3, exit);
+        Assert.Contains($"'Item.{name}' @min 의 제약 이름", output);
+        Assert.Contains("범위를 `@check(", output);
+    }
+
     [Fact]
     public void A_check_reads_a_stored_computed_field() =>
         Assert.Contains("CONSTRAINT [CK_Row_Qty] CHECK ([Doubled] < 100)", Build(Row("@check(\"doubled < 100\")")).Files["Row.sql"]);

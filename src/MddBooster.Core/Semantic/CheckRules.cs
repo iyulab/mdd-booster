@@ -5,7 +5,7 @@ namespace MddBooster.Core.Semantic;
 
 /// <summary>
 /// One rule a model states about its rows — <c>@check("…")</c> on a field or on the model (M3L §10.8.1) — which the
-/// SQL targets write as a CHECK constraint of the table.
+/// SQL targets write as a CHECK constraint of the table. The bounds of a numeric field (<c>@min</c>, <c>@max</c>) are one too.
 /// </summary>
 /// <param name="Expression">The condition as written, or <see langword="null"/> when the attribute gives none.</param>
 /// <param name="Name">The constraint's name (<c>name: "…"</c>), or <see langword="null"/> to have it derived.</param>
@@ -17,9 +17,18 @@ namespace MddBooster.Core.Semantic;
 /// <param name="Subject">Where the rule is written, for a message.</param>
 /// <param name="Loc">Where that is in the source.</param>
 public sealed record CheckRule(
-    string? Expression, string? Name, IReadOnlyList<string> Columns, string? Problem, string Subject, SourceLocation? Loc);
+    string? Expression, string? Name, IReadOnlyList<string> Columns, string? Problem, string Subject, SourceLocation? Loc)
+{
+    /// <summary>What states the rule, as the author wrote it — for a message.</summary>
+    public string Attribute { get; init; } = CheckAttribute;
 
-/// <summary>Reads the <c>@check</c> attributes of a model, in the order they are written: the fields' first, then the model's.</summary>
+    /// <summary>Whether the author can name the constraint where the rule is written: <c>@min</c> and <c>@max</c> take a number and nothing else.</summary>
+    public bool TakesName => Attribute == CheckAttribute;
+
+    private const string CheckAttribute = "@check";
+}
+
+/// <summary>Reads the rules of a model, in the order they are written: the fields' first (each one's bounds before its <c>@check</c>s), then the model's.</summary>
 public static class CheckRules
 {
     public static IReadOnlyList<CheckRule> Of(ResolvedModel model)
@@ -27,8 +36,11 @@ public static class CheckRules
         ArgumentNullException.ThrowIfNull(model);
         var rules = new List<CheckRule>();
         foreach (var field in model.Fields)
-            foreach (var attribute in field.Attributes.Where(IsCheck))
-                rules.Add(Read(attribute, field.Name, $"'{model.Name}.{field.Name}'", field.Loc));
+        {
+            var subject = $"'{model.Name}.{field.Name}'";
+            if (field.Kind == FieldKind.Stored && FieldAttributes.Bounds(field) is var (min, max)) rules.Add(OfBounds(field, min, max, subject));
+            foreach (var attribute in field.Attributes.Where(IsCheck)) rules.Add(Read(attribute, field.Name, subject, field.Loc));
+        }
         rules.AddRange(OfHeader(model));
         return rules;
     }
@@ -36,6 +48,24 @@ public static class CheckRules
     /// <summary>The rules written on the model itself, which — unlike a field's — a model that inherits it does not take.</summary>
     public static IEnumerable<CheckRule> OfHeader(ResolvedModel model) =>
         (model.Source.Attributes ?? []).Where(IsCheck).Select(a => Read(a, null, $"'{model.Name}'", model.Source.Loc));
+
+    /// <summary>
+    /// One constraint for both bounds. Its derived name says «range», so that it leaves the field's own name to a <c>@check</c>
+    /// written beside it.
+    /// </summary>
+    private static CheckRule OfBounds(FieldNode field, double? min, double? max, string subject)
+    {
+        var parts = new List<string>();
+        if (min is { } low) parts.Add($"{field.Name} >= {Literal(low)}");
+        if (max is { } high) parts.Add($"{field.Name} <= {Literal(high)}");
+        return new CheckRule(string.Join(" AND ", parts), null, [field.Name, "range"], null, subject, field.Loc)
+        {
+            Attribute = string.Join(" · ", new[] { min is null ? null : "@min", max is null ? null : "@max" }.OfType<string>()),
+        };
+
+        // Plain digits: an expression has no exponent form.
+        static string Literal(double value) => value.ToString("0.#################", System.Globalization.CultureInfo.InvariantCulture);
+    }
 
     private static bool IsCheck(FieldAttribute attribute) => attribute.Name.Equals("check", StringComparison.OrdinalIgnoreCase);
 

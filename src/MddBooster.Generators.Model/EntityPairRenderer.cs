@@ -767,9 +767,7 @@ public static class EntityPairRenderer
     /// </remarks>
     private static (string Min, string Max)? RangeBounds(FieldNode f)
     {
-        var min = MddBooster.Core.Ast.FieldAttributes.Number(f, "min");
-        var max = MddBooster.Core.Ast.FieldAttributes.Number(f, "max");
-        if (min is null && max is null) return null;
+        if (MddBooster.Core.Ast.FieldAttributes.Bounds(f) is not var (min, max)) return null;
 
         (string Lower, string Upper)? limits = f.Type switch
         {

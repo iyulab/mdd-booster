@@ -5,9 +5,9 @@ using MddBooster.Core.Semantic;
 namespace MddBooster.Generators.Sql;
 
 /// <summary>
-/// The rules a model states with <c>@check</c> (<see cref="CheckRules"/>) as CHECK constraints of its table. Written
-/// whatever the target's options say: unlike an enum's list of values, which the model declares for other reasons too, a
-/// <c>@check</c> says nothing but «the database holds this».
+/// The rules a model states with <c>@check</c>, <c>@min</c> and <c>@max</c> (<see cref="CheckRules"/>) as CHECK constraints of its
+/// table. Written whatever the target's options say: unlike an enum's list of values, which the model declares for other
+/// reasons too, they say nothing but which rows are right.
 /// </summary>
 internal static class CheckConstraints
 {

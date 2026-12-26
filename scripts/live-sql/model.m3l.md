@@ -14,7 +14,7 @@
 - code: string(20) @not_null @unique
 - name: string(100) @not_null "Display name"
 - region: string(20)? @check("region NOT IN ('none', 'unknown') AND length(region) > 1")
-- credit: decimal(12,2) = 0
+- credit: decimal(12,2) = 0 @min(-500.5) @max(1000000)
 - active: boolean = true
 - deleted_at: timestamp?
 
@@ -31,7 +31,7 @@
 - serial_no: string(20)? @unique @renamed_from(serial)
 - due_on: date?
 - hours: decimal(8,2) = 0 @renamed_from(worked) @check("hours BETWEEN 0 AND 1000")
-- rate: decimal(12,2) = 0 @renamed_from(price)
+- rate: decimal(12,2) = 0 @min(0) @renamed_from(price)
 - body: text?
 
 ### Lookup

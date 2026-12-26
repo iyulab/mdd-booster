@@ -180,6 +180,18 @@ public static class FieldAttributes
         return null;
     }
 
+    /// <summary>
+    /// The bounds a numeric field declares with <c>@min</c> and <c>@max</c>, or null when it declares neither or its values
+    /// are not numbers (a string's length bounds are other attributes, and a list has no bounds to speak of).
+    /// </summary>
+    /// <remarks>The API's <c>[Range]</c> and the table's CHECK constraint both read this, so they hold the same fields to the same numbers.</remarks>
+    public static (double? Min, double? Max)? Bounds(FieldNode field)
+    {
+        if (field.Array || field.Type is not ("byte" or "short" or "integer" or "long" or "float" or "double" or "decimal")) return null;
+        var (min, max) = (Number(field, "min"), Number(field, "max"));
+        return min is null && max is null ? null : (min, max);
+    }
+
     /// <summary>속성의 첫 문자열 인자 — 예: <c>@reference(Target)</c>의 Target. 없으면 null.</summary>
     public static string? FirstArg(FieldNode field, string name)
     {

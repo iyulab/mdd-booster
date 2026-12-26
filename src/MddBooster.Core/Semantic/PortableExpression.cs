@@ -88,6 +88,7 @@ public static class PortableExpression
         }
 
         var tokens = Tokenize(expression, Note);
+        if (dialect == SqlDialect.SqlServer) SpellNumbersAsKept(tokens);
         var position = 0;
         var nodes = ParseSequence(tokens, ref position, Note);
         if (position < tokens.Count) Note($"unbalanced '{tokens[position].Value}'");
@@ -143,6 +144,7 @@ public static class PortableExpression
         }
 
         var tokens = Tokenize(expression, Note);
+        if (dialect == SqlDialect.SqlServer) SpellNumbersAsKept(tokens);
         var position = 0;
         var nodes = ParseSequence(tokens, ref position, Note);
         if (position < tokens.Count) Note($"unbalanced '{tokens[position].Value}'");
@@ -452,6 +454,24 @@ public static class PortableExpression
     }
 
     // ---- conditions ----
+
+    /// <summary>
+    /// Writes each whole number the way SQL Server gives it back from a column's or a constraint's definition: no leading
+    /// zeros, and a point after one that no <c>int</c> holds (<c>9000000000.</c>). In any other spelling a schema compare that
+    /// reads the text finds a change on every deployment. A decimal comes back as written.
+    /// </summary>
+    private static void SpellNumbersAsKept(List<Token> tokens)
+    {
+        for (var i = 0; i < tokens.Count; i++)
+        {
+            if (tokens[i].Kind != Kind.Number || !tokens[i].Value.All(char.IsAsciiDigit)) continue;
+            var digits = tokens[i].Value.TrimStart('0');
+            // The least int is written as the negative of a number that is none.
+            var least = digits == "2147483648" && i > 0 && tokens[i - 1] is { Kind: Kind.Operator, Value: "-" }
+                && (i == 1 || tokens[i - 2].Kind is Kind.Operator or Kind.Open or Kind.Comma || Keywords.Contains(tokens[i - 2].Value));
+            tokens[i] = tokens[i] with { Value = digits.Length == 0 ? "0" : least || int.TryParse(digits, out _) ? digits : digits + "." };
+        }
+    }
 
     private abstract record Condition;
     private sealed record Any(List<Condition> Of) : Condition;

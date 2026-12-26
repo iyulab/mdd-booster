@@ -344,12 +344,13 @@ public sealed class SemanticAnalyzer
                         : Limit(dialect, name) is { } limit ? limit
                         : taken.TryGetValue(name, out var first) ? $"{first}이(가) 이미 쓰는 이름이다"
                         : null;
-                    taken.TryAdd(name, $"{rule.Subject} 의 @check");
+                    taken.TryAdd(name, $"{rule.Subject} 의 {rule.Attribute}");
                     if (why is null) continue;
                     diagnostics.Add(new SemanticDiagnostic(
                         "MDD062",
-                        $"{dialect.PlatformName()}: {rule.Subject} @check 의 제약 이름 \"{name}\" 을(를) 쓸 수 없다 — {why}. " +
-                        (rule.Name is null ? "`name: \"…\"` 으로 이름을 준다." : "다른 이름을 주거나, 이름을 지워 모델과 칸에서 짓게 한다."),
+                        $"{dialect.PlatformName()}: {rule.Subject} {rule.Attribute} 의 제약 이름 \"{name}\" 을(를) 쓸 수 없다 — {why}. " +
+                        (!rule.TakesName ? "모델이나 칸의 이름을 줄이거나, 범위를 `@check(\"…\", name: \"…\")` 로 적는다."
+                            : rule.Name is null ? "`name: \"…\"` 으로 이름을 준다." : "다른 이름을 주거나, 이름을 지워 모델과 칸에서 짓게 한다."),
                         rule.Loc));
                 }
             }

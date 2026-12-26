@@ -96,7 +96,7 @@ internal static class ExpressionRefusals
         foreach (var model in context.GeneratedModels)
             foreach (var rule in CheckRules.Of(model))
                 if (CheckConstraints.Refusal(rule, model, dialect) is { } refusal)
-                    violations.Add($"MDD061: {rule.Subject} @check — \"{rule.Expression}\" 은(는) {product} 의 CHECK 제약이 될 수 없다({refusal}). " +
+                    violations.Add($"MDD061: {rule.Subject} {rule.Attribute} — \"{rule.Expression}\" 은(는) {product} 의 CHECK 제약이 될 수 없다({refusal}). " +
                                    "그 행의 저장 칸만 읽는 이식 가능한 조건식(M3L 명세 §10.7)으로 다시 쓰거나, 데이터베이스가 지킬 규칙이 아니면 지워라.");
 
         foreach (var view in context.GeneratedViews)
