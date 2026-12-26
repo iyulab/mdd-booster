@@ -26,8 +26,11 @@ public sealed class CheckConstraintBuildTests
         - code: string(20)
           - check: "length(code) BETWEEN 2 AND 8"
 
-        ## Contest : Period
+        ## Contest : Period @check("NOT (is_open AND ends_on IS NULL)", name: "ck_open_ends")
         - id: identifier @pk @generated
+        - is_open: boolean = false
+        - @check("length(name) > 0")
+        - name: string(50)
         """;
 
     [Fact]
@@ -42,12 +45,17 @@ public sealed class CheckConstraintBuildTests
         Assert.Contains("CONSTRAINT [CK_Campaign_EndsOn] CHECK ([EndsOn] IS NULL OR [EndsOn] >= [StartsOn])", sqlServer);
         Assert.Contains("CONSTRAINT [CK_Contest_EndsOn] CHECK ([EndsOn] IS NULL OR [EndsOn] >= [StartsOn])", files["Contest.sql"]);
         Assert.Contains("CONSTRAINT [ck_budget_sign] CHECK ([Budget] >= 0)", sqlServer);
+        // A rule in the model's own lines is the same as one in its heading, parentheses and all.
+        Assert.Contains("CONSTRAINT [ck_open_ends] CHECK (NOT (", files["Contest.sql"]);
+        Assert.Contains("CONSTRAINT [CK_Contest_Name] CHECK (", files["Contest.sql"]);
         // A rule on the model is named after the fields it reads.
         Assert.Contains("CONSTRAINT [CK_Campaign_Budget_IsFree] CHECK ([Budget] > 0 OR [IsFree] = 1)", sqlServer);
         // The table has the column of a field kept off the read surface.
         Assert.Contains("CONSTRAINT [ck_spent] CHECK ([Spent] <= [Budget])", sqlServer);
         Assert.Contains("CONSTRAINT [CK_Campaign_Code] CHECK ((LEN(CONVERT(nvarchar(max), [Code]) + N'.') - 1) >= 2 AND ", sqlServer);
 
+        Assert.Contains("CONSTRAINT ck_open_ends CHECK (NOT (is_open AND ends_on IS NULL))", files["contest.sql"]);
+        Assert.Contains("CONSTRAINT ck_contest_name CHECK (length(name) > 0)", files["contest.sql"]);
         var postgres = files["campaign.sql"];
         Assert.Contains("CONSTRAINT ck_campaign_ends_on CHECK (ends_on IS NULL OR ends_on >= starts_on)", postgres);
         Assert.Contains("CONSTRAINT ck_campaign_budget_is_free CHECK (budget > 0 OR is_free)", postgres);

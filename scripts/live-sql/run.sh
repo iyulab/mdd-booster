@@ -31,6 +31,9 @@ trap 'docker rm -f "$container" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 
 fail() { echo "FAIL ($engine): $*" >&2; exit 1; }
 
+# The generator of this tree, not one an earlier build left behind.
+dotnet build -v q --nologo -c "${CONFIGURATION:-Release}" "$repo/src/MddBooster.Cli" > "$work/build.log" 2>&1 || { cat "$work/build.log" >&2; fail "the generator does not build"; }
+
 # run <database>: the script on stdin, stopping at its first error.
 if [ "$engine" = postgres ]; then
   docker run -d --name "$container" -e POSTGRES_PASSWORD="$password" "$image" >/dev/null

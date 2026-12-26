@@ -48,11 +48,12 @@
 ### Indexes
 - @index(customer_id, state)
 
-## TicketComment : Timestampable
+## TicketComment : Timestampable @check("NOT (hours = 0 AND text = '')", name: "ck_comment_says_something")
 - id: identifier @pk @generated
 - ticket_id: identifier @reference(Ticket) @not_null
 - hours: decimal(8,2) = 0
 - text: string(1000) @not_null
+- @check("hours <= 24")
 
 ### Lookup
 - ticket_subject: string @lookup(ticket_id.subject)
